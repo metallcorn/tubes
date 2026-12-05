@@ -93,6 +93,7 @@ small.tm[hidden]{display:none}
 .dopts .dk.main .disc{background:#d63a4f;color:#fff}
 .dlook{margin-top:12px;padding:10px 16px;line-height:1.3;border-radius:99px;color:var(--mut);font-weight:700;font-size:14px}
 .dlook:hover{background:var(--panel)}
+.dlook.arm{background:var(--ink);color:var(--c1)}
 #dock{transition:transform .35s cubic-bezier(.2,.8,.3,1),opacity .25s}
 #dock.away{transform:translateY(40px);opacity:0;pointer-events:none}
 
@@ -1600,7 +1601,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 11:22 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 12:13 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
@@ -1792,7 +1793,14 @@ $('bMenu').innerHTML=ico('menu',22);
 const dockBtn=(id,icon,label,cid)=>{$(id).innerHTML='<span class="disc">'+ico(icon,24)+'<span class="cost" id="'+cid+'"></span></span><span class="lb">'+label+'</span>';};
 dockBtn('bUndo','undo','Отмена','cUndo');dockBtn('bBack','back','Откат','cBack');dockBtn('bRestart','restart','Заново','cRestart');dockBtn('bHint','hint','Подсказка','cHint');dockBtn('bAdd','add','Пробирка','cAdd');
 $('bMenu').onclick=()=>openMenu('levels');
-$('dLook').onclick=()=>{G.ignoreDead=true;G.dead=false;hud();toast('Хорошо, больше не предупреждаю на этом уровне. «Заново» вернёт предупреждения.',3600);};
+let lookArm=-1e9;
+$('dLook').onclick=()=>{
+  const now=performance.now();
+  if(now-deadShownAt<700)return;
+  if(now-lookArm>3000){lookArm=now;const b=$('dLook');b.textContent='Точно? Нажмите ещё раз';b.classList.add('arm');setTimeout(()=>{if(performance.now()-lookArm>=2950){b.textContent='Играть дальше, я разберусь сам';b.classList.remove('arm');}},3050);return;}
+  lookArm=-1e9;$("dLook").textContent='Играть дальше, я разберусь сам';$('dLook').classList.remove('arm');
+  G.ignoreDead=true;G.dead=false;hud();toast('Хорошо, больше не предупреждаю на этом уровне. «Заново» вернёт предупреждения.',3600);
+};
 $('bUndo').onclick=onUndo;$('bBack').onclick=onBack;
 $('bRestart').onclick=onRestart;$('bHint').onclick=onHint;$('bAdd').onclick=onAdd;
 
