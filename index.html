@@ -710,7 +710,7 @@ function refreshLocks(){G.lk=G.need?lockFlags(G.tubes,G.caps,G.need,G.totals):nu
 function normalize(){for(let i=0;i<G.tubes.length;i++){const r=G.rev[i],n=r.length;if(n)r[n-1]=true;if(isDoneLogical(i))r.fill(true);}}
 function rebuildVis(){
   vis=G.tubes.map((t,i)=>t.map((c,k)=>({c,hid:!G.rev[i][k],v:1})));
-  T.forEach((t,i)=>{t.wasDone=isVisDone(i);t.lid=t.wasDone?1.2:-1;t.wasLocked=!!(G.lk&&G.lk[i]);});
+  T.forEach((t,i)=>{t.wasDone=isVisDone(i);t.lid=t.wasDone?1.2:-1;t.wasLocked=!!(G.lk&&G.lk[i]);t.unfog=0;});
 }
 function postUnits(i){return G.tubes[i].map((c,k)=>({c,hid:!G.rev[i][k],v:1}));}
 
@@ -1071,31 +1071,41 @@ function drawTube(i,px,py,phi,now,alpha){
     ctx.fillStyle='rgba(255,255,255,.4)';rr(-wo/2+4,y+lh*.18,wo-8,lh*.16,lh*.08);ctx.fill();
     ctx.restore();
   }
-  if(G&&G.lk&&G.lk[i]){
-    // туман: непрозрачная завеса, под ней содержимое не видно; клубы медленно плывут
-    glassPath(wo,ho);ctx.save();ctx.clip();
+  const lockedNow=!!(G&&G.lk&&G.lk[i]),up=t.unfog>0&&t.unfog<1?t.unfog:0;
+  if(lockedNow||up){
+    // туман: непрозрачная завеса, под ней содержимое не видно; клубы медленно плывут.
+    // При открытии (up: 0→1) клубы расходятся в стороны и вверх, завеса тает, замок всплывает и гаснет
+    const e=up*up*(3-2*up),fa=Math.max(0,1-Math.pow(e,.8)*1.05);
+    glassPath(wo,ho);ctx.save();ctx.clip();ctx.globalAlpha=alpha*fa;
     const fg=ctx.createLinearGradient(0,0,0,ho);
     if(dark){fg.addColorStop(0,'#4a5490');fg.addColorStop(1,'#2b3262');}else{fg.addColorStop(0,'#c3cde8');fg.addColorStop(1,'#9aa7cf');}
     ctx.fillStyle=fg;ctx.fillRect(-wo,-2,wo*2,ho+4);
     const tt=now*.00035+i*1.7;
     for(let q=0;q<5;q++){
-      const bx=Math.sin(tt*(.7+q*.23)+q*2.1)*wo*.38,by=((q*.23+tt*.05*(1+q*.3))%1.2-.1)*ho,br=wo*(.55+.12*q%3*.5);
+      const bx=Math.sin(tt*(.7+q*.23)+q*2.1)*wo*.38*(1+e*1.8),by=((q*.23+tt*.05*(1+q*.3))%1.2-.1)*ho-e*ho*.35,br=wo*(.55+.12*q%3*.5)*(1+e*.9);
       const rg=ctx.createRadialGradient(bx,by,0,bx,by,br);
       rg.addColorStop(0,dark?'rgba(200,210,255,.30)':'rgba(255,255,255,.55)');rg.addColorStop(1,'rgba(255,255,255,0)');
-      ctx.fillStyle=rg;ctx.fillRect(-wo,by-br,wo*2,br*2);
+      ctx.fillStyle=rg;ctx.fillRect(-wo*1.5,by-br,wo*3,br*2);
     }
     const vg=ctx.createLinearGradient(-wo/2,0,wo/2,0);vg.addColorStop(0,'rgba(0,0,0,.22)');vg.addColorStop(.3,'rgba(0,0,0,0)');vg.addColorStop(.7,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.22)');
     ctx.fillStyle=vg;ctx.fillRect(-wo,-2,wo*2,ho+4);
-    ctx.restore();
-    glassPath(wo,ho);ctx.lineWidth=2;ctx.strokeStyle=dark?'rgba(210,220,255,.6)':'rgba(70,90,150,.55)';ctx.stroke();
-    const cy=ho*.42,r=Math.max(7,wo*.2);
-    ctx.lineWidth=Math.max(2,r*.28);ctx.strokeStyle=dark?'#e8edff':'#2c3a66';ctx.lineCap='round';
-    ctx.beginPath();ctx.arc(0,cy-r*.55,r*.62,Math.PI,0);ctx.stroke();
-    ctx.fillStyle=dark?'#e8edff':'#2c3a66';rr(-r,cy-r*.55,r*2,r*1.5,r*.3);ctx.fill();
-    ctx.fillStyle=dark?'#4a5483':'#c9d3f2';ctx.beginPath();ctx.arc(0,cy+r*.1,r*.2,0,7);ctx.fill();
-    const n=lockLeft(i);
-    ctx.fillStyle=dark?'#e8edff':'#2c3a66';ctx.font='800 '+Math.round(Math.max(12,wo*.3))+'px Manrope,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-    ctx.fillText('ещё '+n,0,cy+r*2.1);
+    ctx.restore();ctx.globalAlpha=alpha;
+    glassPath(wo,ho);ctx.lineWidth=2;ctx.strokeStyle=up?'rgba(255,255,255,'+(.8*(1-up))+')':(dark?'rgba(210,220,255,.6)':'rgba(70,90,150,.55)');ctx.stroke();
+    if(up){ // световое кольцо по контуру
+      ctx.save();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.shadowColor=TH.acc;ctx.shadowBlur=18;ctx.lineWidth=3;ctx.strokeStyle=TH.acc;glassPath(wo,ho);ctx.stroke();ctx.restore();
+    }
+    const cy=ho*.42-e*ho*.08,r=Math.max(7,wo*.2)*(1+e*.7),la=Math.max(0,1-e*1.7);
+    if(la>0){
+      ctx.save();ctx.globalAlpha=alpha*la;
+      ctx.lineWidth=Math.max(2,r*.28);ctx.strokeStyle=dark?'#e8edff':'#2c3a66';ctx.lineCap='round';
+      ctx.beginPath();ctx.arc(0,cy-r*.55-(up?r*.55*Math.min(1,e*3):0),r*.62,Math.PI,0);ctx.stroke();  // дужка приподнимается
+      ctx.fillStyle=dark?'#e8edff':'#2c3a66';rr(-r,cy-r*.55,r*2,r*1.5,r*.3);ctx.fill();
+      ctx.fillStyle=dark?'#4a5483':'#c9d3f2';ctx.beginPath();ctx.arc(0,cy+r*.1,r*.2,0,7);ctx.fill();
+      if(!up){const n=lockLeft(i);
+        ctx.fillStyle=dark?'#e8edff':'#2c3a66';ctx.font='800 '+Math.round(Math.max(12,wo*.3))+'px Manrope,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        ctx.fillText('ещё '+n,0,cy+r*2.1);}
+      ctx.restore();
+    }
   }
   ctx.restore();
 }
@@ -1226,7 +1236,7 @@ function syncDone(){
     if(!d)t.lid=-1;
     t.wasDone=d;
     const lk=!!(G.lk&&G.lk[i]);
-    if(t.wasLocked&&!lk){burst(t.cx+OFFX,t.top+OFFY+t.ho*.4,'#ffffff',18,200);burst(t.cx+OFFX,t.top+OFFY+t.ho*.4,TH.acc,10,160);Snd.done(k++);buzz(30);toast('Открылась ещё одна пробирка',1800);}
+    if(t.wasLocked&&!lk){t.unfog=.001;const bx=t.cx+OFFX,by=t.top+OFFY+t.ho*.4,col=TH.acc;setTimeout(()=>{burst(bx,by,'#ffffff',20,210);burst(bx,by,col,12,170);kick();},380);Snd.done(k++);buzz(30);toast('Открылась ещё одна пробирка',1800);}
     t.wasLocked=lk;
   }
 }
@@ -1239,6 +1249,7 @@ function update(dt,now){
     if(Math.abs(d)>.2){t.lift+=d*(1-Math.exp(-dt*22));act=true;}else t.lift=t.lt;
     if(t.slosh>.01){t.slosh*=Math.exp(-dt*3.2);act=true;}else t.slosh=0;
     if(t.lid>=0&&t.lid<1.2){t.lid+=dt*2.4;act=true;}
+    if(t.unfog>0&&t.unfog<1){t.unfog=Math.min(1,t.unfog+dt/1.05);act=true;}
   }
   const busy=new Set();
   for(const j of jobs)if(j.active){busy.add(j.i);if(j.phase<2)busy.add(j.j);}
@@ -1510,7 +1521,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 08:54 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 08:56 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
