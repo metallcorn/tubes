@@ -24,12 +24,12 @@
 :root{
   --c1:#eef7fc;--c2:#d9ecf6;--c3:#c3dcec;--o1:#fff;--o2:#bfe6ff;--o3:#ffe9b8;
   --ink:#1d3347;--mut:#5b7388;--acc:#2f86c6;--acc2:#35b7a4;
-  --panel:rgba(255,255,255,.55);--panel2:rgba(255,255,255,.82);--edge:rgba(255,255,255,.95);--sh:rgba(40,60,100,.16);--seam:rgba(40,60,100,.12);--veil:rgba(235,242,250,.8);--card:rgba(250,252,255,.9);
+  --panel:rgba(255,255,255,.55);--panel2:rgba(255,255,255,.82);--edge:rgba(255,255,255,.95);--sh:rgba(40,60,100,.16);--seam:rgba(40,60,100,.12);--veil:rgba(235,242,250,.8);--card:rgba(250,252,255,.98);
   --serif:'Cormorant Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,'Noto Serif',serif;
   --sans:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   transition:--c1 1.4s ease,--c2 1.4s ease,--c3 1.4s ease;
 }
-html.dark{--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--edge:rgba(255,255,255,.16);--sh:rgba(0,0,0,.45);--seam:rgba(255,255,255,.08);--veil:rgba(4,6,20,.78);--card:rgba(24,28,64,.92)}
+html.dark{--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--edge:rgba(255,255,255,.16);--sh:rgba(0,0,0,.45);--seam:rgba(255,255,255,.08);--veil:rgba(4,6,20,.78);--card:rgba(24,28,64,.98)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 html,body{font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;margin:0;height:100%;overflow:hidden;color:var(--ink);font:500 15px/1.4 var(--sans);touch-action:manipulation;overscroll-behavior:none;background:var(--c3)}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
@@ -122,7 +122,9 @@ small.tm[hidden]{display:none}
 .seg{display:flex;gap:4px;padding:4px;border-radius:99px;background:var(--panel);border:1px solid var(--edge)}
 .seg button{padding:9px 12px;border-radius:99px;font-weight:700;font-size:14px;color:var(--mut);white-space:nowrap;transition:background .2s,color .2s}
 /* --- полноэкранное меню --- */
-#menu{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--card);will-change:clip-path}
+#menu{--panel:#fff;--edge:rgba(40,60,100,.18);--mbg:#eef2f9;position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--mbg);will-change:clip-path}
+html.dark #menu{--panel:rgba(255,255,255,.09);--edge:rgba(255,255,255,.2);--mbg:#13173a}
+#menu .seg{background:rgba(40,60,100,.09);box-shadow:none}html.dark #menu .seg{background:rgba(255,255,255,.08)}
 #menu.hidden{display:none}
 .mh{flex:none;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;max-width:640px;width:100%;margin:0 auto}
 .mh .seg{flex:1;min-width:0}.mh .seg button{flex:1;padding:10px 4px}
@@ -131,6 +133,7 @@ small.tm[hidden]{display:none}
 .mpane{width:33.3333%;height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .mpane>.in{max-width:640px;margin:0 auto;padding:6px 18px calc(28px + env(safe-area-inset-bottom))}
 .mpane .seg.fill{display:flex;width:100%}.mpane .seg.fill button{flex:1;padding:10px 4px}
+@media (min-width:900px){.mh,.mpane>.in{max-width:760px}.grid{grid-template-columns:repeat(auto-fill,minmax(72px,1fr))}}
 @media (prefers-reduced-motion:reduce){.mtrack{transition:none}}
 .seg button.on{background:var(--ink);color:var(--c1)}
 .mh .x{margin-left:auto}
@@ -815,6 +818,7 @@ function fit(){
   cv.width=Math.max(1,Math.round(CW*DPR));cv.height=Math.max(1,Math.round(CH*DPR));
   fxc.width=Math.round(innerWidth*DPR);fxc.height=Math.round(innerHeight*DPR);
 }
+function TUBE_CAP(){return CW>=720?(matchMedia('(pointer:fine)').matches?54:68):CONFIG.MAX_TUBE_PX;}
 function layout(){
   fit();
   const n=G.tubes.length,maxCap=Math.max(...G.caps);
@@ -826,7 +830,7 @@ function layout(){
     const sw=((W-(k-1)*gx)/k-10)/1.1;
     const rowH=(H-(r-1)*gy)/r;
     const sh=(rowH-12-8)/(maxCap+0.5);
-    const s=Math.min(sw,sh,CONFIG.MAX_TUBE_PX);
+    const s=Math.min(sw,sh,TUBE_CAP());
     if(!best||s>best.s+0.5)best={s,r,k};
   }
   const s=Math.max(14,Math.floor(best.s)),wi=s*1.1,wo=wi+10;
@@ -989,6 +993,20 @@ function avgColor(units){
   let r=0,g=0,b=0,w=0;
   for(const u of units){if(u.hid)continue;const c=PRGB[u.c];r+=c[0]*u.v;g+=c[1]*u.v;b+=c[2]*u.v;w+=u.v;}
   return w?[r/w,g/w,b/w]:null;
+}
+function drawTable(a){
+  if(CW<720||!LI.rows.length)return;
+  const dark=TH.dark,R0=LI.rows[0],R1=LI.rows[LI.rows.length-1];
+  let x0=1e9,x1=-1e9;for(const R of LI.rows){x0=Math.min(x0,R.x0);x1=Math.max(x1,R.x1);}
+  const pad=38,top=R0.y-(LI.rows.length>1?0:0)-(T.length?Math.max(...T.map(q=>q.ho)):0)-LI.s*.7-pad+LI.s*.3,bot=R1.y+pad+10;
+  const x=x0-pad,w=x1-x0+pad*2,h=bot-top;
+  ctx.save();ctx.globalAlpha=a;
+  rr(x,top,w,h,34);
+  let g=ctx.createLinearGradient(0,top,0,bot);
+  g.addColorStop(0,dark?'rgba(255,255,255,.07)':'rgba(255,255,255,.55)');g.addColorStop(1,dark?'rgba(255,255,255,.025)':'rgba(255,255,255,.22)');
+  ctx.fillStyle=g;ctx.fill();
+  ctx.lineWidth=1.2;ctx.strokeStyle=dark?'rgba(255,255,255,.16)':'rgba(255,255,255,.9)';ctx.stroke();
+  ctx.restore();
 }
 function drawShelves(a){
   const dark=TH.dark;
@@ -1193,7 +1211,7 @@ function draw(now){
   if(!G||!T.length)return;
   const intro=G.intro;
   const ia=i=>{const e=Math.min(1,Math.max(0,(intro-i*.04)/.45));return 1-Math.pow(1-e,3);};
-  drawShelves(Math.min(1,intro/.5));
+  drawTable(Math.min(1,intro/.5));drawShelves(Math.min(1,intro/.5));
   for(let i=0;i<T.length;i++){const a=ia(i);drawPool(i,a);drawContact(i,a);}
   const srcJobs={};for(const j of jobs)if(j.active)srcJobs[j.i]=j;
   const hop=i=>{if(G.winT===undefined)return 0;const u=(G.winT-i*.055)/.55;return(u>0&&u<1)?-LI.s*.32*Math.sin(Math.PI*u):0;};
@@ -1551,7 +1569,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 09:52 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 10:35 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
