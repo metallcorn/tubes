@@ -1464,7 +1464,19 @@ function onHint(){
   setSel(-1);clearHint();
   toast('Думаю…',900);
   setTimeout(()=>{
-    const sol=solve(G.tubes,G.caps,CONFIG.HINT_NODES,G.need);
+    let sol=solve(G.tubes,G.caps,CONFIG.HINT_NODES,G.need);
+    if(sol&&sol.length){ // подсказка проверяется тем же решателем, что и детектор тупика: после её хода тупика быть не должно
+      const after=(m)=>{const n=G.tubes.map(x=>x.slice()),amt=canPour(n,G.caps,m[0],m[1],G.lk);if(!amt)return null;n[m[1]].push(...n[m[0]].splice(n[m[0]].length-amt,amt));return n;};
+      const chk=(m)=>{const n=after(m);if(!n)return null;const need=G.need;let lk=null;return solve(n,G.caps,CONFIG.DEAD_NODES,need);};
+      if(chk(sol[0])===null){
+        let best=null;
+        for(let i=0;i<G.tubes.length;i++)for(let j=0;j<G.tubes.length;j++){
+          if(!canPour(G.tubes,G.caps,i,j,G.lk))continue;const r=chk([i,j]);
+          if(r&&r.length&&(!best||r.length+1<best.length))best=[[i,j]].concat(r);
+        }
+        sol=best||sol;
+      }
+    }
     if(sol&&sol.length){
       hintPair=[sol[0][0],sol[0][1]];G.stats.hint++;penalty(CONFIG.COST.hint);hud();kick();
       toast('Из жёлтой в зелёную. До конца примерно '+sol.length+' ходов.',4200);
@@ -1533,7 +1545,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 09:05 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 09:13 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
