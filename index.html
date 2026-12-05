@@ -55,10 +55,10 @@ header{width:100%;max-width:1120px;margin:0 auto;display:flex;align-items:center
 .lvl{font-family:var(--serif);font-weight:600;line-height:1;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .lw{font-style:italic;font-weight:500;font-size:19px;color:var(--mut)}
 #tNum{font-family:var(--sans);font-weight:800;font-size:34px;letter-spacing:-1px}
-.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:5px;min-height:22px}
-.pill{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--edge);color:var(--mut)}
+.tags{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:6px;height:24px}
+.pill{white-space:nowrap;flex:none;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--edge);color:var(--mut)}
 .pill.d{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
-.pill.bad{color:#d63a4f;border-color:rgba(214,58,79,.45)}
+.pill.bad{color:#fff;background:#d63a4f;border-color:#d63a4f;font-weight:700}
 .stats{display:flex;gap:18px;align-items:flex-end}
 .stat{position:relative;text-align:right;min-width:48px}
 .stat span{display:block;font-size:12px;font-weight:600;color:var(--mut)}
@@ -72,23 +72,10 @@ header{width:100%;max-width:1120px;margin:0 auto;display:flex;align-items:center
 #cv{position:absolute;left:0;top:0;width:100%;height:100%;touch-action:manipulation}
 #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:120}
 
-/* --- плашка тупика --- */
-#dead{position:absolute;left:50%;top:6px;transform:translateX(-50%);z-index:20;width:max-content;max-width:min(96%,560px);padding:12px 14px;border-radius:22px;background:linear-gradient(140deg,rgba(196,48,76,.94),rgba(128,30,70,.94));color:#fff;box-shadow:0 14px 40px rgba(120,20,50,.35),inset 0 1px 0 rgba(255,255,255,.3);animation:deadin .32s cubic-bezier(.2,.9,.3,1.2);pointer-events:none}
-#dead[hidden]{display:none}
-.dhead{display:flex;align-items:center;gap:10px;margin-bottom:10px}
-.dico{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center;flex:none}
-.dtitle{font-family:var(--serif);font-weight:600;font-size:24px;line-height:1}
-.dmsg{font-size:13.5px;opacity:.92;margin-top:2px}
-.dbtns{display:flex;flex-wrap:wrap;gap:7px}
-.dbtn{height:38px;padding:0 14px;border-radius:99px;background:rgba(255,255,255,.18);font-weight:700;font-size:13.5px;pointer-events:auto;transition:background .15s,transform .15s}
-.dbtn:hover{background:rgba(255,255,255,.28)}.dbtn:active{transform:scale(.96)}
-.dbtn.pr{background:#fff;color:#8f1f45}
-.dbtn i{font-style:normal;opacity:.7;margin-left:6px;font-weight:600}
-@keyframes deadin{from{transform:translateX(-50%) translateY(-18px) scale(.96);opacity:0}to{transform:translateX(-50%);opacity:1}}
 
 /* --- нижняя панель --- */
 #dock{width:100%;max-width:560px;margin:0 auto;display:flex;justify-content:space-around;gap:6px;padding:6px 14px 16px}
-.dk{display:flex;flex-direction:column;align-items:center;gap:6px;width:76px;transition:transform .15s,opacity .2s}
+.dk{display:flex;flex-direction:column;align-items:center;gap:6px;width:76px;flex:1;max-width:84px;transition:transform .15s,opacity .2s}
 .dk:active{transform:scale(.94)}
 .dk .disc{width:56px;height:56px;position:relative}
 .dk .lb{font-size:12.5px;font-weight:600;color:var(--mut)}
@@ -198,18 +185,10 @@ input[type=range]{accent-color:var(--acc)}
   </header>
   <main id="stage">
     <canvas id="cv"></canvas>
-    <div id="dead" hidden>
-      <div class="dhead"><div class="dico" id="dIco"></div><div><div class="dtitle">Тупик</div><div class="dmsg" id="deadMsg"></div></div></div>
-      <div class="dbtns">
-        <button class="dbtn pr" id="dUndo"></button>
-        <button class="dbtn pr" id="dBack"></button>
-        <button class="dbtn" id="dAdd"></button>
-        <button class="dbtn" id="dRestart"></button>
-      </div>
-    </div>
   </main>
   <nav id="dock">
     <button class="dk" id="bUndo"></button>
+    <button class="dk" id="bBack" style="display:none"></button>
     <button class="dk" id="bRestart"></button>
     <button class="dk" id="bHint"></button>
     <button class="dk" id="bAdd"></button>
@@ -500,7 +479,7 @@ const ICON={
   hint:'<path d="M9.5 18h5M10.5 21.5h3"/><path d="M12 2.5a6.5 6.5 0 0 0-3.7 11.8c.7.6 1.2 1.4 1.2 2.2h5c0-.8.5-1.6 1.2-2.2A6.5 6.5 0 0 0 12 2.5z"/>',
   add:'<path d="M12 5v14M5 12h14"/>',
   close:'<path d="M6 6l12 12M18 6 6 18"/>',
-  warn:'<path d="M12 3.2 2.8 19.8h18.4L12 3.2z"/><path d="M12 10v4.4M12 17.4v.01"/>'
+  back:'<path d="M11 6 5 12l6 6"/><path d="M19 6l-6 6 6 6"/>'
 };
 function ico(n,sz){return '<svg viewBox="0 0 24 24" width="'+(sz||24)+'" height="'+(sz||24)+'" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[n]+'</svg>';}
 const STAR='<svg viewBox="0 0 24 24"><path d="M12 2.8l2.8 5.9 6.4.9-4.7 4.5 1.2 6.4L12 17.4 6.3 20.5l1.2-6.4L2.8 9.6l6.4-.9z"/></svg>';
@@ -649,6 +628,7 @@ function hud(){
   else if(m.p.empties===1)tags.push('<span class="pill">Одна пустая</span>');
   if(m.p.kind===4&&m.p.cap>4)tags.push('<span class="pill">Высокие</span>');
   if(m.kind==='custom')tags.push('<span class="pill">Зерно '+m.seed+'</span>');
+  if(G.dead)tags.length=0,tags.push('<span class="pill bad">Тупик: '+(G.deadMsg==='Ходов не осталось'?'ходов не осталось':'решить уже нельзя')+'</span>');
   $('tTags').innerHTML=tags.join('');
   $('tMoves').textContent=G.moves;
   $('scoreBox').style.display=S.score?'':'none';
@@ -658,17 +638,11 @@ function hud(){
   $('cUndo').textContent='−'+c.undo;$('cRestart').textContent=c.restart?'−'+c.restart:'сброс';$('cHint').textContent='−'+c.hint;$('cAdd').textContent='−'+c.extra;
   $('bUndo').disabled=!hist.length;
   $('bAdd').disabled=G.extra>=CONFIG.MAX_EXTRA_TUBES;
-  $('bUndo').classList.toggle('pulse',!!G.dead);
-  $('dead').hidden=!G.dead;
-  if(G.dead){
-    $('deadMsg').textContent=G.deadMsg||'Решить уже нельзя';
-    const k=hist.length-(G.alive||0),cs=S.score;
-    $('dUndo').innerHTML='Отменить ход'+(cs?'<i>−'+c.undo+'</i>':'');
-    $('dBack').style.display=k>1?'':'none';
-    if(k>1)$('dBack').innerHTML='Откатить '+k+' '+(k<5?'хода':'ходов')+(cs?'<i>−'+(c.back*k)+'</i>':'');
-    $('dAdd').innerHTML='Добавить пробирку'+(cs?'<i>−'+c.extra+'</i>':'');
-    $('dRestart').innerHTML='Начать заново'+(cs?'<i>сброс</i>':'');
-  }
+  const kb=hist.length-(G.alive||0);
+  $('bBack').style.display=(G.dead&&kb>1)?'':'none';
+  $('cBack').textContent='−'+(c.back*kb);
+  $('bBack').classList.toggle('pulse',G.dead&&kb>1);
+  $('bUndo').classList.toggle('pulse',G.dead&&kb<=1);
 }
 
 /* ---------- раскладка ---------- */
@@ -1393,12 +1367,12 @@ function nudge(){
 addEventListener('pointerdown',armIdle,true);addEventListener('keydown',armIdle,true);
 
 /* ---------- старт ---------- */
-$('bMenu').innerHTML=ico('menu',22);$('dIco').innerHTML=ico('warn',20);
+$('bMenu').innerHTML=ico('menu',22);
 const dockBtn=(id,icon,label,cid)=>{$(id).innerHTML='<span class="disc">'+ico(icon,24)+'<span class="cost" id="'+cid+'"></span></span><span class="lb">'+label+'</span>';};
-dockBtn('bUndo','undo','Отмена','cUndo');dockBtn('bRestart','restart','Заново','cRestart');dockBtn('bHint','hint','Подсказка','cHint');dockBtn('bAdd','add','Пробирка','cAdd');
+dockBtn('bUndo','undo','Отмена','cUndo');dockBtn('bBack','back','Откат','cBack');dockBtn('bRestart','restart','Заново','cRestart');dockBtn('bHint','hint','Подсказка','cHint');dockBtn('bAdd','add','Пробирка','cAdd');
 $('bMenu').onclick=()=>openMenu('levels');
-$('bUndo').onclick=onUndo;$('dUndo').onclick=onUndo;$('dBack').onclick=onBack;$('dRestart').onclick=onRestart;
-$('bRestart').onclick=onRestart;$('bHint').onclick=onHint;$('bAdd').onclick=onAdd;$('dAdd').onclick=onAdd;
+$('bUndo').onclick=onUndo;$('bBack').onclick=onBack;
+$('bRestart').onclick=onRestart;$('bHint').onclick=onHint;$('bAdd').onclick=onAdd;
 modal.addEventListener('click',e=>{if(e.target===modal&&modal.querySelector('.mh'))closeModal();});
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||!G)return;
