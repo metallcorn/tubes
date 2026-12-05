@@ -24,12 +24,12 @@
 :root{
   --c1:#eef7fc;--c2:#d9ecf6;--c3:#c3dcec;--o1:#fff;--o2:#bfe6ff;--o3:#ffe9b8;
   --ink:#1d3347;--mut:#5b7388;--acc:#2f86c6;--acc2:#35b7a4;
-  --panel:rgba(255,255,255,.55);--panel2:rgba(255,255,255,.82);--edge:rgba(255,255,255,.95);--sh:rgba(40,60,100,.16);--seam:rgba(40,60,100,.12);--veil:rgba(235,242,250,.55);--card:rgba(250,252,255,.9);
+  --panel:rgba(255,255,255,.55);--panel2:rgba(255,255,255,.82);--edge:rgba(255,255,255,.95);--sh:rgba(40,60,100,.16);--seam:rgba(40,60,100,.12);--veil:rgba(235,242,250,.8);--card:rgba(250,252,255,.9);
   --serif:'Cormorant Garamond','Iowan Old Style','Palatino Linotype',Palatino,Georgia,'Noto Serif',serif;
   --sans:'Manrope',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
   transition:--c1 1.4s ease,--c2 1.4s ease,--c3 1.4s ease;
 }
-html.dark{--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--edge:rgba(255,255,255,.16);--sh:rgba(0,0,0,.45);--seam:rgba(255,255,255,.08);--veil:rgba(4,6,20,.55);--card:rgba(24,28,64,.92)}
+html.dark{--panel:rgba(255,255,255,.07);--panel2:rgba(255,255,255,.13);--edge:rgba(255,255,255,.16);--sh:rgba(0,0,0,.45);--seam:rgba(255,255,255,.08);--veil:rgba(4,6,20,.78);--card:rgba(24,28,64,.92)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
 html,body{font-variant-numeric:lining-nums;font-feature-settings:'lnum' 1;margin:0;height:100%;overflow:hidden;color:var(--ink);font:500 15px/1.4 var(--sans);touch-action:manipulation;overscroll-behavior:none;background:var(--c3)}
 button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
@@ -113,7 +113,7 @@ small.tm[hidden]{display:none}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 
 /* --- окна --- */
-#modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:90;background:var(--veil);backdrop-filter:blur(16px) saturate(1.2);-webkit-backdrop-filter:blur(16px) saturate(1.2);animation:fade .25s}
+#modal{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;z-index:90;background:var(--veil);animation:fade .25s}
 #modal.hidden{display:none}
 @keyframes fade{from{opacity:0}}
 .card{width:min(680px,94%);max-height:90%;overflow:auto;background:var(--card);border:1px solid var(--edge);border-radius:30px;padding:22px;box-shadow:0 30px 80px var(--sh);animation:cardin .38s cubic-bezier(.2,.9,.3,1.1)}
@@ -122,7 +122,7 @@ small.tm[hidden]{display:none}
 .seg{display:flex;gap:4px;padding:4px;border-radius:99px;background:var(--panel);border:1px solid var(--edge)}
 .seg button{padding:9px 12px;border-radius:99px;font-weight:700;font-size:14px;color:var(--mut);white-space:nowrap;transition:background .2s,color .2s}
 /* --- полноэкранное меню --- */
-#menu{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--card);backdrop-filter:blur(22px) saturate(1.2);-webkit-backdrop-filter:blur(22px) saturate(1.2);will-change:clip-path}
+#menu{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--card);will-change:clip-path}
 #menu.hidden{display:none}
 .mh{flex:none;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;max-width:640px;width:100%;margin:0 auto}
 .mh .seg{flex:1;min-width:0}.mh .seg button{flex:1;padding:10px 4px}
@@ -910,7 +910,7 @@ function drawParts(){
   for(const p of parts){
     const u=p.t/p.life,a=p.k==='c'?(u>.7?(1-u)/.3:1):1-u;
     fx.globalAlpha=Math.max(0,a);fx.fillStyle=p.c;
-    if(p.k==='c'){fx.save();fx.translate(p.x,p.y);fx.rotate(p.rot);fx.scale(1,Math.cos(p.t*7+p.rot));fx.fillRect(-p.w/2,-p.h/2,p.w,p.h);fx.restore();}
+    if(p.k==='c'){const cr=Math.cos(p.rot),sr=Math.sin(p.rot),sy=Math.cos(p.t*7+p.rot);fx.setTransform(DPR*cr,DPR*sr,-DPR*sr*sy,DPR*cr*sy,DPR*p.x,DPR*p.y);fx.fillRect(-p.w/2,-p.h/2,p.w,p.h);fx.setTransform(DPR,0,0,DPR,0,0);}
     else{fx.beginPath();fx.arc(p.x,p.y,p.r*(p.k==='s'?(1-u*.5):1),0,6.283);fx.fill();if(p.k==='s'){fx.fillStyle='#fff';fx.globalAlpha=Math.max(0,a)*.8;fx.beginPath();fx.arc(p.x,p.y,p.r*.4,0,6.283);fx.fill();}}
   }
   fx.globalAlpha=1;
@@ -1075,8 +1075,8 @@ function drawTube(i,px,py,phi,now,alpha){
   const doneC=isVisDone(i)?units[0].c:-1;
   const selected=(sel===i);
   ctx.save();
-  if(doneC>=0){ctx.shadowColor=PALETTE[doneC];ctx.shadowBlur=18*DPR;}
-  else if(selected){ctx.shadowColor=TH.acc;ctx.shadowBlur=16*DPR;}
+  if(doneC>=0||selected){const gc=doneC>=0?PALETTE[doneC]:TH.acc;ctx.lineJoin='round';
+    ctx.globalAlpha=.16;ctx.lineWidth=11;ctx.strokeStyle=gc;ctx.stroke();ctx.globalAlpha=.3;ctx.lineWidth=6.5;ctx.stroke();ctx.globalAlpha=1;}
   const sg=ctx.createLinearGradient(0,0,0,ho);
   sg.addColorStop(0,dark?'rgba(255,255,255,.75)':'rgba(255,255,255,1)');sg.addColorStop(1,dark?'rgba(255,255,255,.26)':'rgba(255,255,255,.7)');
   if(!dark){ctx.lineWidth=3.6;ctx.strokeStyle='rgba(40,60,110,.16)';ctx.stroke();}
@@ -1102,7 +1102,7 @@ function drawTube(i,px,py,phi,now,alpha){
   }
   if(lockedNow||up){ // значок замка и счётчик поверх стекла; при открытии замок раскрывается и гаснет
     const e=up*up*(3-2*up),cy=ho*.42-e*ho*.08,r=Math.max(7,wo*.17)*(1+e*.7),la=Math.max(0,1-e*1.7);
-    if(up){ctx.save();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.shadowColor=TH.acc;ctx.shadowBlur=18;ctx.lineWidth=3;ctx.strokeStyle=TH.acc;glassPath(wo,ho);ctx.stroke();ctx.restore();}
+    if(up){ctx.save();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.strokeStyle=TH.acc;glassPath(wo,ho);ctx.lineWidth=10;ctx.globalAlpha*=.25;ctx.stroke();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.lineWidth=3;ctx.stroke();ctx.restore();}
     if(la>0){
       ctx.save();ctx.globalAlpha=alpha*la;
       const ink=dark?'#eef1ff':'#4a5388',pill=dark?'rgba(28,34,84,.62)':'rgba(255,255,255,.82)';
@@ -1208,7 +1208,7 @@ function draw(now){
     const s=LI.s,pulse=.5+.5*Math.sin(now*.008);
     [[hintPair[0],'#ffb020'],[hintPair[1],'#2ecc8f']].forEach(([i,col])=>{
       const t=T[i];ctx.save();ctx.translate(t.cx,t.top-t.lift);
-      glassPath(LI.wo,t.ho);ctx.shadowColor=col;ctx.shadowBlur=(10+14*pulse)*DPR;ctx.strokeStyle=col;ctx.globalAlpha=.55+.45*pulse;ctx.lineWidth=3.4;ctx.stroke();ctx.restore();
+      glassPath(LI.wo,t.ho);ctx.strokeStyle=col;ctx.globalAlpha=(.12+.1*pulse);ctx.lineWidth=11;ctx.stroke();ctx.globalAlpha=.55+.45*pulse;ctx.lineWidth=3.4;ctx.stroke();ctx.restore();
     });
     [[hintPair[0],'#ffb020','отсюда'],[hintPair[1],'#2ecc8f','сюда']].forEach(([i,col,txt])=>{
       const t=T[i],fs=13;ctx.save();ctx.font='800 '+fs+'px Manrope,system-ui,sans-serif';
@@ -1225,16 +1225,19 @@ function draw(now){
 }
 
 /* ---------- игровой цикл ---------- */
-function kick(){if(!raf){lastT=performance.now();raf=requestAnimationFrame(frame);}}
+var sceneAct=true,prevPO=false,forceDraw=true;
+function kick(){forceDraw=true;if(!raf){lastT=performance.now();raf=requestAnimationFrame(frame);}}
 function frame(now){
   raf=0;
   const dt=Math.min(.05,(now-lastT)/1000);lastT=now;
   const act=update(dt,now);
-  draw(now);drawParts();
+  if(sceneAct||forceDraw||!prevPO)draw(now);
+  prevPO=!sceneAct&&partsOn;forceDraw=false;
+  drawParts();
   if(act)raf=requestAnimationFrame(frame);
   else if(G&&G.lk&&G.lk.some(Boolean)&&!uiOpen()&&!document.hidden&&!fogTimer){fogTimer=setTimeout(()=>{fogTimer=0;kick();},45);}
 }
-var fogTimer=0;
+var fogTimer=0,partsOn=false;
 function syncDone(){
   let k=0;
   for(let i=0;i<T.length;i++){
@@ -1253,7 +1256,8 @@ function syncDone(){
   }
 }
 function update(dt,now){
-  if(!G)return false;
+  partsOn=false;
+  if(!G){sceneAct=false;return false;}
   let act=false;
   if(G.intro<3){G.intro+=dt;act=true;}
   for(const t of T){
@@ -1276,7 +1280,7 @@ function update(dt,now){
   if(jobs.length)act=true;
   syncDone();
   if(hintPair)act=true;
-  if(parts.length){updateParts(dt);act=true;}
+  let pa=false;if(parts.length){updateParts(dt);pa=true;partsOn=true;}
   if(G.winPending){
     act=true;
     if(!jobs.length&&G.winT===undefined){G.winT=0;Snd.win();buzz([30,50,30]);}
@@ -1286,12 +1290,13 @@ function update(dt,now){
       if(G.winT>1.05){G.winPending=false;showWin();}
     }
   }
-  if(G.winT!==undefined&&G.winT<2)act=true;
+  if(G.winT!==undefined&&G.winT<2){act=true;if(!G.winPending)G.winT+=dt;}   // после показа окна победы время идёт дальше до конца прыжков, иначе цикл рисования не остановится никогда
   if(G.deadDirty){
     act=true;
     if(!jobs.length&&now-lastTap>350){G.deadDirty=false;checkDead();}
   }
-  return act;
+  sceneAct=act;
+  return act||pa;
 }
 
 /* ---------- ввод ---------- */
@@ -1512,7 +1517,8 @@ function closeModal(){modal.classList.add('hidden');modal.textContent='';kick();
 const sw=(id,on)=>'<span class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><i></i></span>';
 const menuEl=$('menu');let menuOn=false,menuTab=0,menuAnim=null;
 const MTABS=[['levels','Уровни'],['custom','Своя игра'],['settings','Настройки']];
-function uiOpen(){return menuOn||!modal.classList.contains('hidden');}
+var menuClosing=false;
+function uiOpen(){return menuOn||menuClosing||!modal.classList.contains('hidden');}
 const tgl=(id,title,sub,on)=>'<div class="row2"><div><div class="t">'+title+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>'+sw(id,on)+'</div>';
 function paneLevels(){
   const P=PR(S.diff),cur=G.meta.kind==='level'&&G.meta.diff===S.diff?G.meta.level:-1,total=Math.max(40,P.max+24);
@@ -1545,7 +1551,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 09:29 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 09:52 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
@@ -1563,7 +1569,8 @@ function menuGo(i){
 }
 function openMenu(tab){
   const i=Math.max(0,MTABS.findIndex(t=>t[0]===(tab||'levels')));
-  if(menuOn){menuTab=i;menuFill();return;}   // перерисовка уже открытого меню без анимации
+  if(menuOn){menuTab=i;menuFill();return;}
+  menuClosing=false;   // перерисовка уже открытого меню без анимации
   menuTab=i;menuOn=true;menuFill();menuEl.classList.remove('hidden');
   const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
   menuEl.getAnimations().forEach(a=>a.cancel());
@@ -1572,8 +1579,8 @@ function openMenu(tab){
   }
 }
 function closeMenu(){
-  if(!menuOn)return;menuOn=false;
-  const done=()=>{menuEl.getAnimations().forEach(a=>a.cancel());menuAnim=null;menuEl.classList.add('hidden');menuEl.textContent='';kick();};
+  if(!menuOn)return;menuOn=false;menuClosing=true;
+  const done=()=>{menuClosing=false;menuEl.getAnimations().forEach(a=>a.cancel());menuAnim=null;menuEl.classList.add('hidden');menuEl.textContent='';kick();};
   const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
   menuEl.getAnimations().forEach(a=>a.cancel());
   if(menuEl.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
