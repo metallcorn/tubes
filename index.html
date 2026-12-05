@@ -63,6 +63,8 @@ header{width:100%;max-width:1120px;margin:0 auto;display:flex;align-items:center
 .stat{position:relative;text-align:right;min-width:48px}
 .stat span{display:block;font-size:12px;font-weight:600;color:var(--mut)}
 .stat b{font-family:var(--sans);font-size:26px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+small.tm{display:block;font-size:12px;font-weight:700;color:var(--mut);font-variant-numeric:tabular-nums;margin-top:3px}
+small.tm[hidden]{display:none}
 #pen{position:absolute;right:0;top:-6px;font-weight:800;font-size:15px;color:#d63a4f;opacity:0;pointer-events:none}
 #pen.pop{animation:pen 1.1s ease-out}
 @keyframes pen{0%{opacity:0;transform:translateY(8px)}15%{opacity:1}100%{opacity:0;transform:translateY(-22px)}}
@@ -198,7 +200,7 @@ input[type=range]{accent-color:var(--acc)}
     </div>
     <div class="stats">
       <div class="stat"><span>Ходы</span><b id="tMoves">0</b></div>
-      <div class="stat" id="scoreBox"><span>Очки</span><b id="tScore">1000</b><div id="pen"></div></div>
+      <div class="stat" id="scoreBox"><span>Очки</span><b id="tScore">1000</b><small id="tTime" class="tm" hidden>0:00</small><div id="pen"></div></div>
     </div>
   </header>
   <main id="stage">
@@ -479,6 +481,7 @@ const CONFIG = {
   COST: {undo:20, back:30, hint:60, extra:150, restart:0},  // штрафы очков; extra: первая пробирка 150, каждая следующая дороже (150, 300, 450…); «Заново» бесплатно, но сбрасывает счёт
   OVER_PAR: 2,               // штраф за каждый ход сверх 1.25 от длины эталонного решения
   PAR_SLACK: 1.25,
+  SPORT: {graceSecPerMove:10, minGrace:45, secPerPoint:6, maxLoss:250}, // спортивный режим: бесплатное время = 10 с на ход эталона (не меньше 45 с), дальше −1 очко за 6 с, не более −250
   IDLE_MS: 60000,            // через сколько мс бездействия лампочка начинает мигать (0 = выключить)
   STARS: [850, 600]          // порог очков для 3 и 2 звёзд
 };
@@ -492,10 +495,10 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store={load(){try{return JSON.parse(localStorage.getItem('wsort.v2'))||{}}catch(e){return{}}},save(o){try{localStorage.setItem('wsort.v2',JSON.stringify(o))}catch(e){}}};
 let SAVE=store.load();
 SAVE.prog=SAVE.prog||{};
-SAVE.settings=Object.assign({deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
+SAVE.settings=Object.assign({sport:false,deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
 SAVE.custom=SAVE.custom||{colors:8,empties:2,cap:4,mixed:false,hidden:false};
 const S=SAVE.settings;
-function PR(d){const P=SAVE.prog[d]||(SAVE.prog[d]={max:1,done:{},best:{}});P.score=P.score||{};P.stars=P.stars||{};return P;}
+function PR(d){const P=SAVE.prog[d]||(SAVE.prog[d]={max:1,done:{},best:{}});P.score=P.score||{};P.stars=P.stars||{};P.time=P.time||{};return P;}
 const SPEEDS=[['Мгновенно',0],['Обычная',1],['Быстрая',1.8],['Турбо',3]];
 
 /* ---------- иконки ---------- */
@@ -583,7 +586,7 @@ function snap(){return JSON.stringify({tubes:G.tubes,caps:G.caps,rev:G.rev,moves
 function restore(str){Object.assign(G,JSON.parse(str));}
 function persist(){
   if(!G||G.won)SAVE.game=null;
-  else SAVE.game={meta:G.meta,state:snap(),start:G.startSnap,hist:hist.slice(-300),stats:G.stats,par:G.par};
+  else SAVE.game={meta:G.meta,state:snap(),start:G.startSnap,hist:hist.slice(-300),stats:G.stats,par:G.par,time:Math.round(G.time||0)};
   store.save(SAVE);
 }
 let toastT=0;
@@ -622,7 +625,7 @@ function rebuildVis(){
 function postUnits(i){return G.tubes[i].map((c,k)=>({c,hid:!G.rev[i][k],v:1}));}
 
 function initGame(base,meta){
-  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:base.solLen||0,intro:RM?9:0};
+  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:base.solLen||0,intro:RM?9:0,time:0};
   G.rev=G.tubes.map(t=>t.map((_,k)=>!meta.p.hidden||k===t.length-1));
   computeTotals();normalize();
   G.startSnap=snap();G.alive=0;hist=[];sel=-1;jobs=[];hintPair=null;parts.length=0;
@@ -633,11 +636,18 @@ function initGame(base,meta){
 /* ---------- очки ---------- */
 function extraCost(n){n=n===undefined?G.stats.extra:n;return CONFIG.COST.extra*(n+1);}
 function extraTotal(n){return CONFIG.COST.extra*n*(n+1)/2;}
+function fmtT(s){s=Math.floor(s||0);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}
+function timeLoss(){
+  if(!S.sport||!G)return 0;
+  const K=CONFIG.SPORT,grace=Math.max(K.minGrace,(G.par||0)*K.graceSecPerMove);
+  return Math.max(0,Math.min(K.maxLoss,Math.floor(((G.time||0)-grace)/K.secPerPoint)));
+}
 function calcScore(){
   const c=CONFIG.COST,st=G.stats;
   const pen=c.undo*st.undo+c.back*st.back+c.hint*st.hint+extraTotal(st.extra)+c.restart*st.restart;
   const over=G.par?Math.max(0,G.moves-Math.ceil(G.par*CONFIG.PAR_SLACK))*CONFIG.OVER_PAR:0;
-  return{score:Math.max(0,1000-pen-over),pen,over,st};
+  const tl=timeLoss();
+  return{score:Math.max(0,1000-pen-over-tl),pen,over,st,timeLoss:tl};
 }
 function starsFor(sc){return sc>=CONFIG.STARS[0]?3:sc>=CONFIG.STARS[1]?2:1;}
 function penalty(n){
@@ -662,6 +672,7 @@ function hud(){
   $('tMoves').textContent=G.moves;
   $('scoreBox').style.display=S.score?'':'none';
   if(S.score)$('tScore').textContent=calcScore().score;
+  $('tTime').hidden=!S.sport;$('tTime').textContent=fmtT(G.time);
   document.getElementById('dock').classList.toggle('nocost',!S.score);
   const c=CONFIG.COST;
   $('cUndo').textContent='−'+c.undo;$('cRestart').textContent=c.restart?'−'+c.restart:'сброс';$('cHint').textContent='−'+c.hint;$('cAdd').textContent='−'+extraCost();
@@ -1186,11 +1197,12 @@ function move(i,j,amt){
 /* ---------- победа ---------- */
 function winStats(){
   const m=G.meta,sc=calcScore();
-  G.result={score:sc.score,pen:sc.pen,over:sc.over,st:Object.assign({},G.stats),moves:G.moves,stars:S.score?starsFor(sc.score):0,prevBest:null};
+  G.result={score:sc.score,pen:sc.pen,over:sc.over,timeLoss:sc.timeLoss,time:Math.round(G.time||0),newTime:false,st:Object.assign({},G.stats),moves:G.moves,stars:S.score?starsFor(sc.score):0,prevBest:null};
   if(m.kind==='level'){
     const P=PR(m.diff);
     G.result.prevBest=P.score[m.level]||null;
     P.done[m.level]=1;P.max=Math.max(P.max,m.level+1);
+    if(G.result.time>0&&(!P.time[m.level]||G.result.time<P.time[m.level])){G.result.newTime=P.time[m.level]!==undefined;P.time[m.level]=G.result.time;}
     if(!P.best[m.level]||G.moves<P.best[m.level])P.best[m.level]=G.moves;
     if(S.score){
       if(!P.score[m.level]||sc.score>P.score[m.level])P.score[m.level]=sc.score;
@@ -1209,13 +1221,14 @@ function showWin(){
     if(R.st.extra)rows.push(['Лишние пробирки',extraTotal(R.st.extra)]);
     if(R.st.restart)rows.push(['Перезапуски',c.restart*R.st.restart]);
     if(R.over)rows.push(['Лишние ходы',R.over]);
+    if(R.timeLoss)rows.push(['Время',R.timeLoss]);
   }
   const best=m.kind==='level'?PR(m.diff).score[m.level]:null;
   const nextLbl=m.kind==='level'?'Следующий уровень':'Новая партия';
   let h='<div class="wcard">';
   if(S.score)h+='<div class="stars">'+[0,1,2].map(k=>'<div class="st" data-k="'+k+'">'+STAR+'</div>').join('')+'</div>';
   h+='<div class="wtitle">'+(S.score&&R.stars===3?'Чисто!':'Уровень пройден')+'</div>';
-  h+='<div class="wsub">'+R.moves+' '+(R.moves%10===1&&R.moves%100!==11?'ход':(R.moves%10>=2&&R.moves%10<=4&&(R.moves%100<12||R.moves%100>14))?'хода':'ходов')+(m.kind==='level'?', '+DIFFS[m.diff][0].toLowerCase():'')+'</div>';
+  h+='<div class="wsub">'+R.moves+' '+(R.moves%10===1&&R.moves%100!==11?'ход':(R.moves%10>=2&&R.moves%10<=4&&(R.moves%100<12||R.moves%100>14))?'хода':'ходов')+(m.kind==='level'?', '+DIFFS[m.diff][0].toLowerCase():'')+', '+fmtT(R.time)+(R.newTime?' · рекорд':'')+'</div>';
   if(S.score){
     h+='<div class="wscore"><span id="wsNum">0</span><small>очков'+(best!==null&&R.prevBest!==null&&R.score>R.prevBest?', новый рекорд':'')+'</small></div>';
     if(rows.length)h+='<div class="wrows">'+rows.map(r=>'<div><span>'+r[0]+'</span><b>−'+r[1]+'</b></div>').join('')+'</div>';
@@ -1347,6 +1360,7 @@ function openMenu(tab){
     h+='<div class="row2 col"><div class="t">Скорость переливания</div><div class="seg">'+SPEEDS.map((sp,i)=>'<button data-spd="'+i+'" class="'+(i===S.speed?'on':'')+'">'+sp[0]+'</button>').join('')+'</div></div>'+
       '<div class="row2"><div><div class="t">Очки и звёзды</div><div class="s">Откаты, подсказки и лишние пробирки уменьшают счёт</div></div>'+sw('sScore',S.score)+'</div>'+
       '<div class="row2"><div><div class="t">Сообщать о тупике</div><div class="s">Предупреждать, когда ходы ещё есть, а решить уже нельзя. Без штрафа. Выключите, если считаете это подсказкой.</div></div>'+sw('sDead',S.deadCheck)+'</div>'+
+      '<div class="row2"><div><div class="t">Спортивный режим</div><div class="s">Очки медленно тают со временем, как в шахматах с часами. Время идёт, только когда вы играете: пауза в меню, при тупике и когда игра свёрнута.</div></div>'+sw('sSport',S.sport)+'</div>'+
       '<div class="row2"><div><div class="t">Звук</div></div>'+sw('sSound',S.sound)+'</div>'+
       '<div class="row2"><div><div class="t">Вибрация</div></div>'+sw('sHaptic',S.haptic)+'</div>'+
       '<div class="row2"><div><div class="t">Символы на цветах</div><div class="s">Помогают различать похожие оттенки</div></div>'+sw('sSym',S.symbols)+'</div>'+
@@ -1374,6 +1388,7 @@ function openMenu(tab){
   if(tab==='settings'){
     q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
     q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps)){G.dead=false;hud();}};
+    q('#sSport').onchange=e=>{S.sport=e.target.checked;store.save(SAVE);hud();};
     q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
     q('#sHaptic').onchange=e=>{S.haptic=e.target.checked;store.save(SAVE);buzz(30);};
     q('#sScore').onchange=e=>{S.score=e.target.checked;store.save(SAVE);hud();};
@@ -1418,6 +1433,16 @@ function nudge(){
 }
 addEventListener('pointerdown',armIdle,true);addEventListener('keydown',armIdle,true);
 
+/* ---------- время игры ---------- */
+let lastTick=performance.now();
+setInterval(()=>{
+  const n=performance.now(),dt=Math.min(.6,(n-lastTick)/1000);lastTick=n;
+  if(!G||G.won||G.winPending||document.hidden||!modal.classList.contains('hidden')||!$('deadcard').hidden)return;
+  G.time=(G.time||0)+dt;
+  if(S.sport){$('tTime').textContent=fmtT(G.time);if(S.score)$('tScore').textContent=calcScore().score;}
+},250);
+document.addEventListener('visibilitychange',()=>{lastTick=performance.now();if(document.hidden&&G&&!G.won)persist();});
+
 /* ---------- первый запуск ---------- */
 function askDead(){
   openModal('<div class="wtitle" style="font-size:32px">Предупреждать о тупике?</div><div class="wsub" style="margin:10px 4px 0;line-height:1.5">Иногда ходы ещё есть, но собрать уровень уже нельзя. Игра может сказать об этом сразу, чтобы вы не тратили время. Это ничего не стоит по очкам. Некоторым игрокам такой совет кажется читом, поэтому решать вам. Позже это можно изменить в настройках.</div><div class="wbtns" style="flex-direction:column;align-items:stretch"><button class="btn" id="aYes">Да, предупреждать</button><button class="btn ghost" id="aNo">Нет, буду разбираться сам</button></div>','small');
@@ -1448,7 +1473,7 @@ function boot(){
   const sg=SAVE.game;
   if(sg&&sg.meta&&sg.state){
     try{
-      G={meta:sg.meta,won:false,dead:false,stats:Object.assign(newStats(),sg.stats||{}),par:sg.par||0,intro:RM?9:0};
+      G={meta:sg.meta,won:false,dead:false,stats:Object.assign(newStats(),sg.stats||{}),par:sg.par||0,intro:RM?9:0,time:sg.time||0};
       restore(sg.state);G.startSnap=sg.start;hist=sg.hist||[];
       computeTotals();sel=-1;jobs=[];G.alive=0;
       applyTheme(themeIndex(G.meta.kind==='level'?G.meta.level:1));
