@@ -100,6 +100,7 @@ small.tm[hidden]{display:none}
 .dk .disc{width:56px;height:56px;position:relative}
 .dk .lb{font-size:12.5px;font-weight:600;color:var(--mut)}
 .dk .cost{position:absolute;right:-6px;top:-5px;min-width:26px;padding:1px 6px;border-radius:99px;background:var(--ink);color:var(--c1);font-size:11px;font-weight:800;line-height:16px;text-align:center}
+.dk.arm .disc{background:#d63a4f;color:#fff}.dk.arm .lb{color:#d63a4f;font-weight:800}
 .dk:disabled{opacity:.38;pointer-events:none}
 .dk.pulse .disc{background:#d63a4f;color:#fff;animation:pulse 1s infinite}
 @keyframes pulse{50%{box-shadow:0 0 0 9px rgba(214,58,79,.25),0 6px 18px var(--sh)}}
@@ -763,6 +764,8 @@ function hud(){
   $('bUndo').classList.toggle('pulse',G.dead&&kb<=1);
   const card=G.dead&&!G.deadHidden;
   $('deadcard').hidden=!card;$('dock').classList.toggle('away',card);
+  if(card&&$('deadcard').dataset.on!=='1'){deadShownAt=performance.now();restartArm=0;}
+  $('deadcard').dataset.on=card?'1':'';
   if(card)fillDeadCard(kb);
 }
 function fillDeadCard(kb){
@@ -776,8 +779,19 @@ function fillDeadCard(kb){
   h+=mk('kAdd','add','Пробирка',pr(extraCost()));
   $('dOpts').innerHTML=h;
   const on=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
-  on('kBack',onBack);on('kUndo',onUndo);on('kRestart',onRestart);on('kAdd',onAdd);
+  on('kBack',onBack);on('kUndo',onUndo);on('kAdd',onAdd);
+  // «Заново» в модалке: только повторное нажатие, чтобы не сбросить уровень случайно
+  const armed=()=>performance.now()<restartArm;
+  const paint=()=>{const b=$('kRestart');if(!b)return;b.classList.toggle('arm',armed());b.querySelector('.lb').textContent=armed()?'Точно? Нажмите ещё раз':'Заново';};
+  on('kRestart',()=>{
+    if(performance.now()-deadShownAt<700)return;
+    if(armed()){restartArm=0;onRestart();return;}
+    restartArm=performance.now()+2500;paint();
+    clearTimeout(restartT);restartT=setTimeout(paint,2550);
+  });
+  paint();
 }
+var restartArm=0,restartT=0,deadShownAt=0;
 
 /* ---------- раскладка ---------- */
 function fit(){
