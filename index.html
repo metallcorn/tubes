@@ -1027,6 +1027,31 @@ function drawContact(i,a){
   const g=ctx.createRadialGradient(0,0,0,0,0,LI.wo*.6);g.addColorStop(0,TH.dark?'rgba(0,0,0,.7)':'rgba(30,45,90,.5)');g.addColorStop(1,'rgba(0,0,0,0)');
   ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,LI.wo*.6,0,6.283);ctx.fill();ctx.restore();
 }
+// туман внутри стеклянной пробирки: молочная масса с плывущими клубами и пышной верхней кромкой
+function drawFog(i,wi,cap,s,now,up,dark,alpha){
+  const y0=6,y1=6+cap*s,a=wi/2,e=up*up*(3-2*up),fa=Math.max(0,1-Math.pow(e,.8)*1.05);
+  ctx.save();ctx.globalAlpha=alpha*fa;innerPath(a,y0,y1);ctx.clip();
+  const g=ctx.createLinearGradient(0,y0,0,y1);
+  if(dark){g.addColorStop(0,'#b9c1ee');g.addColorStop(.55,'#8d98d6');g.addColorStop(1,'#6a75b8');}
+  else{g.addColorStop(0,'#dde2f6');g.addColorStop(.5,'#c3cbea');g.addColorStop(1,'#a0abd9');}
+  const tt=now*.00032+i*1.9,top=y0+s*.18;
+  ctx.fillStyle=g;ctx.fillRect(-a,top,a*2,y1-top+2);
+  // пышная верхняя кромка из клубов
+  for(let k=0;k<5;k++){const cx=-a+a*2*(k+.5)/5+Math.sin(tt*1.3+k)*a*.12,cyy=top+Math.sin(tt*1.7+k*1.4)*s*.06,rr2=a*.55;
+    const pg=ctx.createRadialGradient(cx,cyy,0,cx,cyy,rr2);pg.addColorStop(0,dark?'#b9c1ee':'#e9ecfa');pg.addColorStop(1,dark?'rgba(185,193,238,0)':'rgba(233,236,250,0)');ctx.fillStyle=pg;ctx.fillRect(cx-rr2,cyy-rr2,rr2*2,rr2*2);}
+  // клубы внутри: светлые и тёмные, плывут вверх-вниз
+  for(let q=0;q<6;q++){
+    const bx=Math.sin(tt*(.6+q*.21)+q*2.3)*a*.55*(1+e*1.8),by=y0+((q*.19+tt*.045*(1+q*.25))%1.15-.05)*(y1-y0)-e*(y1-y0)*.3,br=a*(.6+.5*((q*37)%3)/3)*(1+e*.9);
+    const rg=ctx.createRadialGradient(bx,by,0,bx,by,br);
+    const lightB=q%2===0;
+    rg.addColorStop(0,lightB?(dark?'rgba(225,230,255,.5)':'rgba(255,255,255,.95)'):(dark?'rgba(60,70,140,.38)':'rgba(85,100,170,.38)'));rg.addColorStop(1,'rgba(255,255,255,0)');
+    ctx.fillStyle=rg;ctx.fillRect(bx-br,by-br,br*2,br*2);
+  }
+  // мягкое затемнение у стенок — объём
+  const vg=ctx.createLinearGradient(-a,0,a,0);vg.addColorStop(0,dark?'rgba(20,24,70,.35)':'rgba(110,125,185,.30)');vg.addColorStop(.28,'rgba(0,0,0,0)');vg.addColorStop(.72,'rgba(0,0,0,0)');vg.addColorStop(1,dark?'rgba(20,24,70,.35)':'rgba(110,125,185,.30)');
+  ctx.fillStyle=vg;ctx.fillRect(-a,y0,a*2,y1-y0+2);
+  ctx.restore();
+}
 function drawTube(i,px,py,phi,now,alpha){
   const t=T[i],s=LI.s,wi=LI.wi,wo=LI.wo,cap=t.cap,ho=t.ho,units=vis[i]||[],dark=TH.dark;
   ctx.save();ctx.globalAlpha=alpha;
@@ -1037,12 +1062,14 @@ function drawTube(i,px,py,phi,now,alpha){
   if(dark){g.addColorStop(0,'rgba(255,255,255,.15)');g.addColorStop(.5,'rgba(255,255,255,.04)');g.addColorStop(1,'rgba(255,255,255,.11)');}
   else{g.addColorStop(0,'rgba(255,255,255,.62)');g.addColorStop(.5,'rgba(255,255,255,.2)');g.addColorStop(1,'rgba(255,255,255,.5)');}
   ctx.fillStyle=g;ctx.fill();
-  if(units.length){
+  const lockedNow=!!(G&&G.lk&&G.lk[i]),up=t.unfog>0&&t.unfog<1?t.unfog:0;
+  if(units.length&&!lockedNow){
     ctx.save();innerPath(wi/2,6,6+cap*s);ctx.clip();
     ctx.setTransform(DPR,0,0,DPR,0,0);
     drawBands(units,px,py,phi,cap,t,now,ho);
     ctx.restore();
   }
+  if(lockedNow||up)drawFog(i,wi,cap,s,now,up,dark,alpha);
   // стекло: передняя кромка и блики
   glassPath(wo,ho);
   const doneC=isVisDone(i)?units[0].c:-1;
@@ -1073,39 +1100,22 @@ function drawTube(i,px,py,phi,now,alpha){
     ctx.fillStyle='rgba(255,255,255,.4)';rr(-wo/2+4,y+lh*.18,wo-8,lh*.16,lh*.08);ctx.fill();
     ctx.restore();
   }
-  const lockedNow=!!(G&&G.lk&&G.lk[i]),up=t.unfog>0&&t.unfog<1?t.unfog:0;
-  if(lockedNow||up){
-    // туман: непрозрачная завеса, под ней содержимое не видно; клубы медленно плывут.
-    // При открытии (up: 0→1) клубы расходятся в стороны и вверх, завеса тает, замок всплывает и гаснет
-    const e=up*up*(3-2*up),fa=Math.max(0,1-Math.pow(e,.8)*1.05);
-    glassPath(wo,ho);ctx.save();ctx.clip();ctx.globalAlpha=alpha*fa;
-    const fg=ctx.createLinearGradient(0,0,0,ho);
-    if(dark){fg.addColorStop(0,'#4a5490');fg.addColorStop(1,'#2b3262');}else{fg.addColorStop(0,'#c3cde8');fg.addColorStop(1,'#9aa7cf');}
-    ctx.fillStyle=fg;ctx.fillRect(-wo,-2,wo*2,ho+4);
-    const tt=now*.00035+i*1.7;
-    for(let q=0;q<5;q++){
-      const bx=Math.sin(tt*(.7+q*.23)+q*2.1)*wo*.38*(1+e*1.8),by=((q*.23+tt*.05*(1+q*.3))%1.2-.1)*ho-e*ho*.35,br=wo*(.55+.12*q%3*.5)*(1+e*.9);
-      const rg=ctx.createRadialGradient(bx,by,0,bx,by,br);
-      rg.addColorStop(0,dark?'rgba(200,210,255,.30)':'rgba(255,255,255,.55)');rg.addColorStop(1,'rgba(255,255,255,0)');
-      ctx.fillStyle=rg;ctx.fillRect(-wo*1.5,by-br,wo*3,br*2);
-    }
-    const vg=ctx.createLinearGradient(-wo/2,0,wo/2,0);vg.addColorStop(0,'rgba(0,0,0,.22)');vg.addColorStop(.3,'rgba(0,0,0,0)');vg.addColorStop(.7,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.22)');
-    ctx.fillStyle=vg;ctx.fillRect(-wo,-2,wo*2,ho+4);
-    ctx.restore();ctx.globalAlpha=alpha;
-    glassPath(wo,ho);ctx.lineWidth=2;ctx.strokeStyle=up?'rgba(255,255,255,'+(.8*(1-up))+')':(dark?'rgba(210,220,255,.6)':'rgba(70,90,150,.55)');ctx.stroke();
-    if(up){ // световое кольцо по контуру
-      ctx.save();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.shadowColor=TH.acc;ctx.shadowBlur=18;ctx.lineWidth=3;ctx.strokeStyle=TH.acc;glassPath(wo,ho);ctx.stroke();ctx.restore();
-    }
-    const cy=ho*.42-e*ho*.08,r=Math.max(7,wo*.2)*(1+e*.7),la=Math.max(0,1-e*1.7);
+  if(lockedNow||up){ // значок замка и счётчик поверх стекла; при открытии замок раскрывается и гаснет
+    const e=up*up*(3-2*up),cy=ho*.42-e*ho*.08,r=Math.max(7,wo*.17)*(1+e*.7),la=Math.max(0,1-e*1.7);
+    if(up){ctx.save();ctx.globalAlpha=alpha*Math.sin(up*Math.PI);ctx.shadowColor=TH.acc;ctx.shadowBlur=18;ctx.lineWidth=3;ctx.strokeStyle=TH.acc;glassPath(wo,ho);ctx.stroke();ctx.restore();}
     if(la>0){
       ctx.save();ctx.globalAlpha=alpha*la;
-      ctx.lineWidth=Math.max(2,r*.28);ctx.strokeStyle=dark?'#e8edff':'#2c3a66';ctx.lineCap='round';
-      ctx.beginPath();ctx.arc(0,cy-r*.55-(up?r*.55*Math.min(1,e*3):0),r*.62,Math.PI,0);ctx.stroke();  // дужка приподнимается
-      ctx.fillStyle=dark?'#e8edff':'#2c3a66';rr(-r,cy-r*.55,r*2,r*1.5,r*.3);ctx.fill();
-      ctx.fillStyle=dark?'#4a5483':'#c9d3f2';ctx.beginPath();ctx.arc(0,cy+r*.1,r*.2,0,7);ctx.fill();
-      if(!up){const n=lockLeft(i);
-        ctx.fillStyle=dark?'#e8edff':'#2c3a66';ctx.font='800 '+Math.round(Math.max(12,wo*.3))+'px Manrope,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
-        ctx.fillText('ещё '+n,0,cy+r*2.1);}
+      const ink=dark?'#eef1ff':'#4a5388',pill=dark?'rgba(28,34,84,.62)':'rgba(255,255,255,.82)';
+      ctx.fillStyle=pill;ctx.beginPath();ctx.arc(0,cy,r*1.55,0,7);ctx.fill();
+      ctx.lineWidth=Math.max(2,r*.26);ctx.strokeStyle=ink;ctx.lineCap='round';
+      ctx.beginPath();ctx.arc(0,cy-r*.5-(up?r*.55*Math.min(1,e*3):0),r*.55,Math.PI,0);ctx.stroke();
+      ctx.fillStyle=ink;rr(-r*.85,cy-r*.45,r*1.7,r*1.25,r*.28);ctx.fill();
+      ctx.fillStyle=pill;ctx.beginPath();ctx.arc(0,cy+r*.15,r*.17,0,7);ctx.fill();
+      if(!up){const n=lockLeft(i),fs=Math.round(Math.max(12,wo*.27));
+        ctx.font='800 '+fs+'px Manrope,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+        const tw=ctx.measureText('ещё '+n).width+fs*.9,ty=cy+r*2.35;
+        ctx.fillStyle=pill;rr(-tw/2,ty-fs*.8,tw,fs*1.6,fs*.8);ctx.fill();
+        ctx.fillStyle=ink;ctx.fillText('ещё '+n,0,ty);}
       ctx.restore();
     }
   }
@@ -1545,7 +1555,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 09:13 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 09:26 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
