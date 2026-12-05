@@ -297,7 +297,9 @@ function colourTotals(tubes){var t={};for(var i=0;i<tubes.length;i++)for(var k=0
 function isDoneTube(t,cap,tot){
   if(!t.length)return false;var c=t[0];
   for(var q=1;q<t.length;q++)if(t[q]!==c)return false;
-  return t.length===tot[c]||t.length===cap;
+  // полная пробирка закрыта, только если остаток цвета делится на её ёмкость (несколько пробирок одного цвета);
+  // иначе остаток (например 1 капля при total 5 и cap 4) некуда деть — это не готовая пробирка
+  return t.length===tot[c]||(t.length===cap&&(tot[c]-t.length)%cap===0);
 }
 // запертые пробирки: need[i]>0 — открывается, когда собрано не меньше need[i] пробирок
 function lockFlags(tubes,caps,need,tot){
@@ -981,7 +983,7 @@ function isVisDone(i){
   const u=vis[i];if(!u||!u.length||!G)return false;
   if(jobs.some(j=>j.i===i||j.j===i))return false;
   const c=u[0].c;
-  return u.every(x=>x.c===c&&x.v===1&&!x.hid)&&(u.length===G.totals[c]||u.length===T[i].cap);
+  return u.every(x=>x.c===c&&x.v===1&&!x.hid)&&(u.length===G.totals[c]||(u.length===T[i].cap&&(G.totals[c]-u.length)%T[i].cap===0));
 }
 function avgColor(units){
   let r=0,g=0,b=0,w=0;
@@ -1531,7 +1533,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 08:59 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 09:05 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
