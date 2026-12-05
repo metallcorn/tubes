@@ -589,7 +589,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store={load(){try{return JSON.parse(localStorage.getItem('wsort.v2'))||{}}catch(e){return{}}},save(o){try{localStorage.setItem('wsort.v2',JSON.stringify(o))}catch(e){}}};
 let SAVE=store.load();
 SAVE.prog=SAVE.prog||{};
-SAVE.settings=Object.assign({sport:false,deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
+SAVE.settings=Object.assign({sport:false,deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true,autoEnd:true},SAVE.settings||{});
 SAVE.custom=SAVE.custom||{colors:8,empties:2,cap:4,mixed:false,hidden:false,multi:false,locks:0};
 const S=SAVE.settings;
 function PR(d){const P=SAVE.prog[d]||(SAVE.prog[d]={max:1,done:{},best:{}});P.score=P.score||{};P.stars=P.stars||{};P.time=P.time||{};return P;}
@@ -673,7 +673,7 @@ function buzz(ms){if(S.haptic&&navigator.vibrate){try{navigator.vibrate(ms)}catc
 /* ---------- состояние ---------- */
 let G=null,hist=[],sel=-1;
 let vis=[],T=[],jobs=[],LI={s:40,wi:44,wo:54,rows:[]},CW=0,CH=0,DPR=1,OFFX=0,OFFY=0;
-let hintPair=null,raf=0,lastT=0,lastTap=0;
+let hintPair=null,raf=0,lastT=0,lastTap=0,autoTok=0;
 const newStats=()=>({undo:0,back:0,hint:0,extra:0,restart:0});
 
 function snap(){return JSON.stringify({tubes:G.tubes,caps:G.caps,rev:G.rev,moves:G.moves,extra:G.extra});}
@@ -1346,7 +1346,7 @@ function setSel(i){
 }
 function clearHint(){hintPair=null;}
 function onTube(i){
-  if(G.won)return;
+  if(G.won||G.auto)return;
   clearHint();lastTap=performance.now();
   if(sel===-1){if(G.lk&&G.lk[i]){const n=lockLeft(i);toast('Закрыта. Соберите ещё '+n+' '+plural(n,'пробирку','пробирки','пробирок')+', и она откроется.',2600);return;}if(G.tubes[i].length)setSel(i);return;}
   if(sel===i){setSel(-1);return;}
@@ -1432,10 +1432,25 @@ function showWin(){
 
 /* ---------- тупик, откаты, подсказка ---------- */
 let deadTok=0;
+function autoFinish(sol){
+  if(G.auto)return;G.auto=true;const tok=autoTok;let k=0;
+  const stop=()=>{if(G)G.auto=false;};
+  const step=()=>{
+    if(tok!==autoTok||!G||G.won){if(tok===autoTok)stop();return;}
+    if(jobs.length){setTimeout(step,100);return;}
+    if(k>=sol.length){stop();G.deadDirty=true;kick();return;}
+    const [i,j]=sol[k++],amt=canPour(G.tubes,G.caps,i,j,G.lk);
+    if(!amt){stop();return;}
+    clearHint();setSel(-1);move(i,j,amt);setTimeout(step,120);
+  };
+  setTimeout(step,500);
+}
 function checkDead(){
+  if(G&&G.auto)return;
   const tok=++deadTok;
   setTimeout(()=>{
     if(tok!==deadTok||!G||G.won||G.ignoreDead)return;
+    if(S.autoEnd){const s2=solve(G.tubes,G.caps,CONFIG.DEAD_NODES,G.need);if(tok!==deadTok||G.won)return;if(s2&&s2.length>0&&s2.length<=2&&hist.length>0&&!G.dead){autoFinish(s2);return;}}
     if(!S.deadCheck){ // детектор выключен: сообщаем только когда ходов нет вообще
       G.alive=hist.length;
       if(!anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=true;G.deadHidden=false;G.deadMsg='Ходов не осталось';hud();Snd.dead();buzz(150);}
@@ -1450,7 +1465,7 @@ function checkDead(){
     }
   },30);
 }
-function flush(){jobs=[];rebuildVis();for(const t of T){t.lift=0;t.lt=0;}sel=-1;hintPair=null;deadTok++;if(G)G.winPending=false;}
+function flush(){autoTok++;if(G)G.auto=false;jobs=[];rebuildVis();for(const t of T){t.lift=0;t.lt=0;}sel=-1;hintPair=null;deadTok++;if(G)G.winPending=false;}
 function onBack(){
   const a=G.alive||0;
   if(G.won||a>=hist.length)return;
@@ -1562,6 +1577,7 @@ function paneCustom(){
 function paneSettings(){
   return '<div class="row2 col"><div class="t">Скорость переливания</div><div class="seg">'+SPEEDS.map((sp,i)=>'<button data-spd="'+i+'" class="'+(i===S.speed?'on':'')+'">'+sp[0]+'</button>').join('')+'</div></div>'+
     tgl('sScore','Очки и звёзды','Откаты, подсказки и лишние пробирки уменьшают счёт',S.score)+
+    tgl('sAuto','Доиграть последние ходы','Когда до победы остаётся один-два очевидных хода, игра сделает их сама.',S.autoEnd)+
     tgl('sDead','Сообщать о тупике','Предупреждать, когда ходы ещё есть, а решить уже нельзя. Без штрафа. Выключите, если считаете это подсказкой.',S.deadCheck)+
     tgl('sSport','Спортивный режим','Очки медленно тают со временем, как в шахматах с часами. Время идёт, только когда вы играете: пауза в меню, при тупике и когда игра свёрнута.',S.sport)+
     tgl('sSound','Звук','',S.sound)+tgl('sHaptic','Вибрация','',S.haptic)+
@@ -1569,7 +1585,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 10:35 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 11:19 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
@@ -1621,6 +1637,7 @@ function menuBind(){
     SAVE.custom=p;store.save(SAVE);closeMenu();startCustom(p,q('#cS').value.trim());
   };
   q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
+  q('#sAuto').onchange=e=>{S.autoEnd=e.target.checked;store.save(SAVE);if(S.autoEnd&&G){G.deadDirty=true;kick();}};
   q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=false;hud();}};
   q('#sSport').onchange=e=>{S.sport=e.target.checked;store.save(SAVE);hud();};
   q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
