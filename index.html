@@ -73,6 +73,24 @@ header{width:100%;max-width:1120px;margin:0 auto;display:flex;align-items:center
 #fx{position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:120}
 
 
+/* --- окно тупика --- */
+#deadcard{position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c3) 45%,transparent);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px);animation:fade .3s}
+#deadcard[hidden]{display:none}
+.dcard{width:min(400px,92%);padding:26px 14px 16px;text-align:center;background:var(--card);border:1px solid var(--edge);border-radius:32px;box-shadow:0 30px 80px var(--sh);animation:cardin .42s cubic-bezier(.2,.9,.3,1.15)}
+.dring{width:64px;height:64px;margin:0 auto 10px;border-radius:50%;display:grid;place-items:center;color:#fff;background:#d63a4f;animation:ring 1.8s .4s infinite}
+@keyframes ring{0%{box-shadow:0 0 0 0 rgba(214,58,79,.38)}70%,100%{box-shadow:0 0 0 18px rgba(214,58,79,0)}}
+.dttl{font-family:var(--serif);font-weight:600;font-size:40px;line-height:1}
+.dsub{color:var(--mut);font-weight:600;margin:6px 10px 18px}
+.dopts{display:flex;justify-content:center;gap:4px}
+.dopts .dk{animation:rise .45s cubic-bezier(.2,.9,.3,1.2) both;max-width:88px}
+.dopts .dk:nth-child(2){animation-delay:.06s}.dopts .dk:nth-child(3){animation-delay:.12s}.dopts .dk:nth-child(4){animation-delay:.18s}
+@keyframes rise{from{opacity:0;transform:translateY(22px) scale(.9)}}
+.dopts .dk.main .disc{background:#d63a4f;color:#fff}
+.dlook{margin-top:14px;padding:10px 18px;border-radius:99px;color:var(--mut);font-weight:700;font-size:14px}
+.dlook:hover{background:var(--panel)}
+#dock{transition:transform .35s cubic-bezier(.2,.8,.3,1),opacity .25s}
+#dock.away{transform:translateY(40px);opacity:0;pointer-events:none}
+
 /* --- нижняя панель --- */
 #dock{width:100%;max-width:560px;margin:0 auto;display:flex;justify-content:space-around;gap:6px;padding:6px 14px 16px}
 .dk{display:flex;flex-direction:column;align-items:center;gap:6px;width:76px;flex:1;max-width:84px;transition:transform .15s,opacity .2s}
@@ -195,6 +213,15 @@ input[type=range]{accent-color:var(--acc)}
   </nav>
 </div>
 <canvas id="fx"></canvas>
+<div id="deadcard" hidden>
+  <div class="dcard">
+    <div class="dring"><svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.2 2.8 19.8h18.4L12 3.2z"/><path d="M12 10v4.4M12 17.4v.01"/></svg></div>
+    <div class="dttl">Тупик</div>
+    <div class="dsub" id="deadMsg"></div>
+    <div class="dopts" id="dOpts"></div>
+    <button class="dlook" id="dLook">Посмотреть поле</button>
+  </div>
+</div>
 <div id="toast"></div>
 <div id="modal" class="hidden"></div>
 
@@ -449,7 +476,7 @@ const CONFIG = {
   HINT_NODES: 250000,        // лимит перебора для подсказки
   DEAD_NODES: 60000,         // лимит перебора для автодетекта тупика
   MAX_TUBE_PX: 96,           // максимальный размер сегмента на экране
-  COST: {undo:20, back:30, hint:60, extra:80, restart:0},   // штрафы очков; «Заново» бесплатно, но сбрасывает счёт (подсказки остаются)
+  COST: {undo:20, back:30, hint:60, extra:150, restart:0},  // штрафы очков; extra: первая пробирка 150, каждая следующая дороже (150, 300, 450…); «Заново» бесплатно, но сбрасывает счёт
   OVER_PAR: 2,               // штраф за каждый ход сверх 1.25 от длины эталонного решения
   PAR_SLACK: 1.25,
   IDLE_MS: 60000,            // через сколько мс бездействия лампочка начинает мигать (0 = выключить)
@@ -465,7 +492,7 @@ const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const store={load(){try{return JSON.parse(localStorage.getItem('wsort.v2'))||{}}catch(e){return{}}},save(o){try{localStorage.setItem('wsort.v2',JSON.stringify(o))}catch(e){}}};
 let SAVE=store.load();
 SAVE.prog=SAVE.prog||{};
-SAVE.settings=Object.assign({symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
+SAVE.settings=Object.assign({deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
 SAVE.custom=SAVE.custom||{colors:8,empties:2,cap:4,mixed:false,hidden:false};
 const S=SAVE.settings;
 function PR(d){const P=SAVE.prog[d]||(SAVE.prog[d]={max:1,done:{},best:{}});P.score=P.score||{};P.stars=P.stars||{};return P;}
@@ -604,9 +631,11 @@ function initGame(base,meta){
 }
 
 /* ---------- очки ---------- */
+function extraCost(n){n=n===undefined?G.stats.extra:n;return CONFIG.COST.extra*(n+1);}
+function extraTotal(n){return CONFIG.COST.extra*n*(n+1)/2;}
 function calcScore(){
   const c=CONFIG.COST,st=G.stats;
-  const pen=c.undo*st.undo+c.back*st.back+c.hint*st.hint+c.extra*st.extra+c.restart*st.restart;
+  const pen=c.undo*st.undo+c.back*st.back+c.hint*st.hint+extraTotal(st.extra)+c.restart*st.restart;
   const over=G.par?Math.max(0,G.moves-Math.ceil(G.par*CONFIG.PAR_SLACK))*CONFIG.OVER_PAR:0;
   return{score:Math.max(0,1000-pen-over),pen,over,st};
 }
@@ -635,7 +664,7 @@ function hud(){
   if(S.score)$('tScore').textContent=calcScore().score;
   document.getElementById('dock').classList.toggle('nocost',!S.score);
   const c=CONFIG.COST;
-  $('cUndo').textContent='−'+c.undo;$('cRestart').textContent=c.restart?'−'+c.restart:'сброс';$('cHint').textContent='−'+c.hint;$('cAdd').textContent='−'+c.extra;
+  $('cUndo').textContent='−'+c.undo;$('cRestart').textContent=c.restart?'−'+c.restart:'сброс';$('cHint').textContent='−'+c.hint;$('cAdd').textContent='−'+extraCost();
   $('bUndo').disabled=!hist.length;
   $('bAdd').disabled=G.extra>=CONFIG.MAX_EXTRA_TUBES;
   const kb=hist.length-(G.alive||0);
@@ -643,6 +672,22 @@ function hud(){
   $('cBack').textContent='−'+(c.back*kb);
   $('bBack').classList.toggle('pulse',G.dead&&kb>1);
   $('bUndo').classList.toggle('pulse',G.dead&&kb<=1);
+  const card=G.dead&&!G.deadHidden;
+  $('deadcard').hidden=!card;$('dock').classList.toggle('away',card);
+  if(card)fillDeadCard(kb);
+}
+function fillDeadCard(kb){
+  $('deadMsg').textContent=G.deadMsg==='Ходов не осталось'?'Ходов не осталось. Нужно что-то изменить.':'Ходы ещё есть, но решить уже нельзя. Что делаем?';
+  const c=CONFIG.COST,pr=n=>S.score?(n?'−'+n:'сброс'):'';
+  const mk=(id,icon,label,cost,main)=>'<button class="dk'+(main?' main':'')+'" id="'+id+'"><span class="disc">'+ico(icon,24)+(cost!==''?'<span class="cost">'+cost+'</span>':'')+'</span><span class="lb">'+label+'</span></button>';
+  let h='';
+  if(kb>1)h+=mk('kBack','back','Откат',pr(c.back*kb),true);
+  h+=mk('kUndo','undo','Отмена',pr(c.undo),kb<=1);
+  h+=mk('kRestart','restart','Заново',pr(c.restart));
+  h+=mk('kAdd','add','Пробирка',pr(extraCost()));
+  $('dOpts').innerHTML=h;
+  const on=(id,f)=>{const e=$(id);if(e)e.onclick=f;};
+  on('kBack',onBack);on('kUndo',onUndo);on('kRestart',onRestart);on('kAdd',onAdd);
 }
 
 /* ---------- раскладка ---------- */
@@ -1161,7 +1206,7 @@ function showWin(){
     if(R.st.undo)rows.push(['Отмены ходов',c.undo*R.st.undo]);
     if(R.st.back)rows.push(['Откаты к живой позиции',c.back*R.st.back]);
     if(R.st.hint)rows.push(['Подсказки',c.hint*R.st.hint]);
-    if(R.st.extra)rows.push(['Лишние пробирки',c.extra*R.st.extra]);
+    if(R.st.extra)rows.push(['Лишние пробирки',extraTotal(R.st.extra)]);
     if(R.st.restart)rows.push(['Перезапуски',c.restart*R.st.restart]);
     if(R.over)rows.push(['Лишние ходы',R.over]);
   }
@@ -1193,11 +1238,16 @@ function checkDead(){
   const tok=++deadTok;
   setTimeout(()=>{
     if(tok!==deadTok||!G||G.won)return;
+    if(!S.deadCheck){ // детектор выключен: сообщаем только когда ходов нет вообще
+      G.alive=hist.length;
+      if(!anyUsefulMove(G.tubes,G.caps)){G.dead=true;G.deadHidden=false;G.deadMsg='Ходов не осталось';hud();Snd.dead();buzz(150);}
+      return;
+    }
     const sol=solve(G.tubes,G.caps,CONFIG.DEAD_NODES);
     if(tok!==deadTok||G.won)return;
     if(sol!==null)G.alive=hist.length;
     if(sol===null){
-      G.dead=true;G.deadMsg=anyUsefulMove(G.tubes,G.caps)?'Ходы есть, но решить уже нельзя':'Ходов не осталось';hud();
+      G.dead=true;G.deadHidden=false;G.deadMsg=anyUsefulMove(G.tubes,G.caps)?'Ходы есть, но решить уже нельзя':'Ходов не осталось';hud();
       Snd.dead();buzz(150);
     }
   },30);
@@ -1231,7 +1281,7 @@ function onAdd(){
   if(G.extra>=CONFIG.MAX_EXTRA_TUBES){toast('Лимит дополнительных пробирок исчерпан');return;}
   flush();hist.push(snap());
   G.tubes.push([]);G.caps.push(Math.max(...G.caps));G.rev.push([]);G.extra++;G.dead=false;
-  G.stats.extra++;penalty(CONFIG.COST.extra);
+  const xc=extraCost();G.stats.extra++;penalty(xc);
   layout();rebuildVis();hud();persist();G.deadDirty=true;kick();
 }
 function onHint(){
@@ -1296,6 +1346,7 @@ function openMenu(tab){
   }else{
     h+='<div class="row2 col"><div class="t">Скорость переливания</div><div class="seg">'+SPEEDS.map((sp,i)=>'<button data-spd="'+i+'" class="'+(i===S.speed?'on':'')+'">'+sp[0]+'</button>').join('')+'</div></div>'+
       '<div class="row2"><div><div class="t">Очки и звёзды</div><div class="s">Откаты, подсказки и лишние пробирки уменьшают счёт</div></div>'+sw('sScore',S.score)+'</div>'+
+      '<div class="row2"><div><div class="t">Сообщать о тупике</div><div class="s">Предупреждать, когда ходы ещё есть, а решить уже нельзя. Без штрафа. Выключите, если считаете это подсказкой.</div></div>'+sw('sDead',S.deadCheck)+'</div>'+
       '<div class="row2"><div><div class="t">Звук</div></div>'+sw('sSound',S.sound)+'</div>'+
       '<div class="row2"><div><div class="t">Вибрация</div></div>'+sw('sHaptic',S.haptic)+'</div>'+
       '<div class="row2"><div><div class="t">Символы на цветах</div><div class="s">Помогают различать похожие оттенки</div></div>'+sw('sSym',S.symbols)+'</div>'+
@@ -1322,6 +1373,7 @@ function openMenu(tab){
   }
   if(tab==='settings'){
     q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
+    q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps)){G.dead=false;hud();}};
     q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
     q('#sHaptic').onchange=e=>{S.haptic=e.target.checked;store.save(SAVE);buzz(30);};
     q('#sScore').onchange=e=>{S.score=e.target.checked;store.save(SAVE);hud();};
@@ -1366,11 +1418,19 @@ function nudge(){
 }
 addEventListener('pointerdown',armIdle,true);addEventListener('keydown',armIdle,true);
 
+/* ---------- первый запуск ---------- */
+function askDead(){
+  openModal('<div class="wtitle" style="font-size:32px">Предупреждать о тупике?</div><div class="wsub" style="margin:10px 4px 0;line-height:1.5">Иногда ходы ещё есть, но собрать уровень уже нельзя. Игра может сказать об этом сразу, чтобы вы не тратили время. Это ничего не стоит по очкам. Некоторым игрокам такой совет кажется читом, поэтому решать вам. Позже это можно изменить в настройках.</div><div class="wbtns" style="flex-direction:column;align-items:stretch"><button class="btn" id="aYes">Да, предупреждать</button><button class="btn ghost" id="aNo">Нет, буду разбираться сам</button></div>','small');
+  const done=v=>{S.deadCheck=v;S.deadAsked=true;store.save(SAVE);closeModal();if(v&&G){G.deadDirty=true;kick();}};
+  $('aYes').onclick=()=>done(true);$('aNo').onclick=()=>done(false);
+}
+
 /* ---------- старт ---------- */
 $('bMenu').innerHTML=ico('menu',22);
 const dockBtn=(id,icon,label,cid)=>{$(id).innerHTML='<span class="disc">'+ico(icon,24)+'<span class="cost" id="'+cid+'"></span></span><span class="lb">'+label+'</span>';};
 dockBtn('bUndo','undo','Отмена','cUndo');dockBtn('bBack','back','Откат','cBack');dockBtn('bRestart','restart','Заново','cRestart');dockBtn('bHint','hint','Подсказка','cHint');dockBtn('bAdd','add','Пробирка','cAdd');
 $('bMenu').onclick=()=>openMenu('levels');
+$('dLook').onclick=()=>{G.deadHidden=true;hud();};
 $('bUndo').onclick=onUndo;$('bBack').onclick=onBack;
 $('bRestart').onclick=onRestart;$('bHint').onclick=onHint;$('bAdd').onclick=onAdd;
 modal.addEventListener('click',e=>{if(e.target===modal&&modal.querySelector('.mh'))closeModal();});
@@ -1393,11 +1453,11 @@ function boot(){
       computeTotals();sel=-1;jobs=[];G.alive=0;
       applyTheme(themeIndex(G.meta.kind==='level'?G.meta.level:1));
       layout();rebuildVis();hud();G.deadDirty=true;kick();
-      toast('Продолжаем прошлую партию. «Заново» начнёт уровень сначала.',3600);return;
+      toast('Продолжаем прошлую партию. «Заново» начнёт уровень сначала.',3600);if(!S.deadAsked)setTimeout(askDead,1200);return;
     }catch(e){}
   }
   applyTheme(themeIndex(PR(S.diff).max));
-  startLevel(PR(S.diff).max,S.diff);
+  startLevel(PR(S.diff).max,S.diff).then(()=>{if(!S.deadAsked)setTimeout(askDead,900);});
 }
 requestAnimationFrame(()=>requestAnimationFrame(boot));
 </script>
