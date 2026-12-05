@@ -1495,7 +1495,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 08:47 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 08:50 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
@@ -1516,19 +1516,19 @@ function openMenu(tab){
   if(menuOn){menuTab=i;menuFill();return;}   // перерисовка уже открытого меню без анимации
   menuTab=i;menuOn=true;menuFill();menuEl.classList.remove('hidden');
   const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
-  if(menuAnim)menuAnim.cancel();
+  menuEl.getAnimations().forEach(a=>a.cancel());
   if(menuEl.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     menuAnim=menuEl.animate([{clipPath:'circle(0px at '+x+'px '+y+'px)',opacity:.4},{clipPath:'circle('+R+'px at '+x+'px '+y+'px)',opacity:1}],{duration:520,easing:'cubic-bezier(.45,.05,.2,1)'});
   }
 }
 function closeMenu(){
   if(!menuOn)return;menuOn=false;
-  const done=()=>{menuEl.classList.add('hidden');menuEl.textContent='';kick();};
+  const done=()=>{menuEl.getAnimations().forEach(a=>a.cancel());menuAnim=null;menuEl.classList.add('hidden');menuEl.textContent='';kick();};
   const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
-  if(menuAnim)menuAnim.cancel();
+  menuEl.getAnimations().forEach(a=>a.cancel());
   if(menuEl.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
     menuAnim=menuEl.animate([{clipPath:'circle('+R+'px at '+x+'px '+y+'px)',opacity:1},{clipPath:'circle(0px at '+x+'px '+y+'px)',opacity:.4}],{duration:340,easing:'cubic-bezier(.5,0,.75,.4)',fill:'forwards'});
-    menuAnim.onfinish=()=>{menuAnim=null;done();};
+    menuAnim.onfinish=done;
   }else done();
 }
 function menuBind(){
