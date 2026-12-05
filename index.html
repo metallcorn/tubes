@@ -56,6 +56,9 @@ header{width:100%;max-width:1120px;margin:0 auto;display:flex;align-items:center
 .lw{font-style:italic;font-weight:500;font-size:19px;color:var(--mut)}
 #tNum{font-family:var(--sans);font-weight:800;font-size:34px;letter-spacing:-1px}
 .tags{display:flex;gap:6px;flex-wrap:nowrap;overflow:hidden;margin-top:6px;height:24px}
+.ti{flex:none;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--panel);border:1px solid var(--edge);color:var(--mut);padding:0;transition:background .2s,color .2s,transform .2s}
+.ti svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.ti.on{background:var(--acc);color:#fff;border-color:var(--acc);transform:scale(1.12)}
 .pill{white-space:nowrap;flex:none;font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--edge);color:var(--mut)}
 .pill.d{color:var(--acc);border-color:color-mix(in srgb,var(--acc) 40%,transparent)}
 .pill.bad{color:#fff;background:#d63a4f;border-color:#d63a4f;font-weight:700}
@@ -750,22 +753,34 @@ function penalty(n){
   const p=$('pen');p.textContent='−'+n;p.classList.remove('pop');void p.offsetWidth;p.classList.add('pop');
 }
 
+const TIC={
+ hid:'<svg viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20 20 4"/></svg>',
+ mix:'<svg viewBox="0 0 24 24"><rect x="4" y="3" width="6" height="18" rx="3"/><rect x="14" y="9" width="6" height="12" rx="3"/></svg>',
+ multi:'<svg viewBox="0 0 24 24"><circle cx="9" cy="12" r="5.5"/><circle cx="15" cy="12" r="5.5"/></svg>',
+ lock:'<svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+ full:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M7 11h10M7 16h10"/></svg>',
+ one:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5" stroke-dasharray="2.5 2.5"/></svg>',
+ tall:'<svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg>',
+ seed:'<svg viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17"/></svg>'};
+let tiT=0;
 function hud(){
   const m=G.meta;refreshLocks();
   $('tWord').textContent=m.kind==='level'?'Уровень':'Своя игра';
   $('tNum').textContent=m.kind==='level'?m.level:'';
   const tags=[];
   if(m.kind==='level')tags.push('<span class="pill d">'+DIFFS[m.diff][0]+'</span>');
-  if(m.p.hidden)tags.push('<span class="pill">Скрытые цвета</span>');
-  if(m.p.mixed)tags.push('<span class="pill">Разные пробирки</span>');
-  if(m.p.multi)tags.push('<span class="pill">Цвет в нескольких</span>');
-  if(m.p.locks)tags.push('<span class="pill">Закрытые</span>');
-  if(m.p.partial)tags.push('<span class="pill">Без пустых пробирок</span>');
-  else if(m.p.empties===1)tags.push('<span class="pill">Одна пустая</span>');
-  if(m.p.kind===4&&m.p.cap>4)tags.push('<span class="pill">Высокие</span>');
-  if(m.kind==='custom')tags.push('<span class="pill">Зерно '+m.seed+'</span>');
+  const ic=(k,name,desc)=>tags.push('<button class="ti" data-n="'+name+'" data-d="'+desc+'" aria-label="'+name+'">'+TIC[k]+'</button>');
+  if(m.p.hidden)ic('hid','Скрытые цвета','Цвета под верхним слоем не видны, пока не откроете их.');
+  if(m.p.mixed)ic('mix','Разные пробирки','Пробирки разной высоты.');
+  if(m.p.multi)ic('multi','Цвет в нескольких','Один цвет занимает несколько пробирок.');
+  if(m.p.locks)ic('lock','Закрытые пробирки','Под туманом. Откроются, когда соберёте нужное число пробирок.');
+  if(m.p.partial)ic('full','Без пустых пробирок','Свободных пробирок в начале нет.');
+  else if(m.p.empties===1)ic('one','Одна пустая','Только одна свободная пробирка.');
+  if(m.p.kind===4&&m.p.cap>4)ic('tall','Высокие пробирки','В пробирку помещается больше слоёв.');
+  if(m.kind==='custom')ic('seed','Зерно '+m.seed,'По этому числу уровень воспроизводится один в один.');
   if(G.dead)tags.length=0,tags.push('<span class="pill bad">Тупик: '+(G.deadMsg==='Ходов не осталось'?'ходов не осталось':'решить уже нельзя')+'</span>');
   $('tTags').innerHTML=tags.join('');
+  $('tTags').querySelectorAll('.ti').forEach(b=>b.onclick=()=>{$('tTags').querySelectorAll('.ti.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');toast(b.dataset.n+'. '+b.dataset.d,3200);clearTimeout(tiT);tiT=setTimeout(()=>b.classList.remove('on'),3200);});
   $('tMoves').textContent=G.moves;
   $('scoreBox').style.display=S.score?'':'none';
   if(S.score)$('tScore').textContent=calcScore().score;
@@ -1585,7 +1600,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 11:19 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 11:22 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
