@@ -119,14 +119,25 @@ small.tm[hidden]{display:none}
 .card{width:min(680px,94%);max-height:90%;overflow:auto;background:var(--card);border:1px solid var(--edge);border-radius:30px;padding:22px;box-shadow:0 30px 80px var(--sh);animation:cardin .38s cubic-bezier(.2,.9,.3,1.1)}
 .card.small{width:min(430px,92%);text-align:center}
 @keyframes cardin{from{opacity:0;transform:translateY(24px) scale(.97)}}
-.mh{display:flex;align-items:center;gap:10px;margin-bottom:16px}
 .seg{display:flex;gap:4px;padding:4px;border-radius:99px;background:var(--panel);border:1px solid var(--edge)}
-.seg button{padding:9px 16px;border-radius:99px;font-weight:700;font-size:14px;color:var(--mut);transition:background .2s,color .2s}
+.seg button{padding:9px 12px;border-radius:99px;font-weight:700;font-size:14px;color:var(--mut);white-space:nowrap;transition:background .2s,color .2s}
+/* --- полноэкранное меню --- */
+#menu{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;background:var(--card);backdrop-filter:blur(22px) saturate(1.2);-webkit-backdrop-filter:blur(22px) saturate(1.2);will-change:clip-path}
+#menu.hidden{display:none}
+.mh{flex:none;display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;max-width:640px;width:100%;margin:0 auto}
+.mh .seg{flex:1;min-width:0}.mh .seg button{flex:1;padding:10px 4px}
+.mviewport{flex:1;min-height:0;overflow:hidden;position:relative}
+.mtrack{display:flex;width:300%;height:100%;transition:transform .42s cubic-bezier(.3,.8,.25,1)}
+.mpane{width:33.3333%;height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mpane>.in{max-width:640px;margin:0 auto;padding:6px 18px calc(28px + env(safe-area-inset-bottom))}
+.mpane .seg.fill{display:flex;width:100%}.mpane .seg.fill button{flex:1;padding:10px 4px}
+@media (prefers-reduced-motion:reduce){.mtrack{transition:none}}
 .seg button.on{background:var(--ink);color:var(--c1)}
 .mh .x{margin-left:auto}
 .sum{display:flex;gap:18px;margin:2px 2px 14px;color:var(--mut);font-weight:600;font-size:14px}
 .sum b{color:var(--ink);font-family:var(--sans);font-weight:800;font-size:20px;margin-right:5px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(62px,1fr));gap:9px;margin-top:14px}
+.jump{align-items:center}
 .lv{aspect-ratio:1/1.08;border-radius:18px;background:var(--panel);border:1px solid var(--edge);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:transform .15s,background .2s}
 .lv:hover{background:var(--panel2);transform:translateY(-2px)}
 .lv b{font-family:var(--sans);font-size:20px;font-weight:800;line-height:1}
@@ -150,13 +161,12 @@ input[type=number],input[type=text]{height:46px;border-radius:99px;border:1px so
 .sw input:focus-visible+i{outline:2.5px solid var(--acc);outline-offset:3px}
 .sws{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 .row2.col{flex-direction:column;align-items:flex-start;gap:10px}
-.row2.col .seg{max-width:100%;overflow-x:auto;scrollbar-width:none}.row2.col .seg button{white-space:nowrap;padding:9px 13px}
+.row2.col .seg{width:100%}.row2.col .seg button{flex:1;padding:10px 2px;font-size:13.5px}.row2.col{align-items:stretch}.row2.col>.sws{margin-top:2px}
 .swatch{width:34px;height:34px;border-radius:50%;border:2px solid var(--edge);box-shadow:0 3px 10px var(--sh);transition:transform .15s}
 .swatch.on{outline:2.5px solid var(--ink);outline-offset:2px}
-.rng{display:flex;align-items:center;gap:12px;margin:8px 0}.rng span{min-width:150px;font-weight:600}.rng input{flex:1}.rng b{min-width:22px;text-align:right;font-weight:800;font-size:18px}
+.rng{margin:0;padding:13px 2px;border-top:1px solid var(--seam)}.rng:first-child{border-top:0}.rng span{font-weight:700}.rng input{width:100%;min-width:0}.rng b{text-align:right;font-weight:800;font-size:18px}
 input[type=range]{accent-color:var(--acc)}
-.chk{display:flex;align-items:center;gap:10px;margin:10px 0;font-weight:600}
-.chk input{width:20px;height:20px;accent-color:var(--acc)}
+.rng{display:grid;grid-template-columns:minmax(0,150px) 1fr 28px;align-items:center;gap:12px}
 
 /* --- победа --- */
 .stars{display:flex;justify-content:center;gap:10px;margin:2px 0 8px}
@@ -178,6 +188,7 @@ input[type=range]{accent-color:var(--acc)}
   header{padding:10px 14px 2px;gap:10px}
   #tNum{font-size:30px}.lw{font-size:17px}.stat b{font-size:23px}.stats{gap:14px}
   #modal{align-items:flex-end}
+  .mh{padding-left:12px;padding-right:12px}
   .card,.card.small{width:100%;max-height:92%;border-radius:30px 30px 0 0;padding:20px 18px calc(24px + env(safe-area-inset-bottom))}
   .rng span{min-width:110px}
   .dk{width:68px}
@@ -226,6 +237,7 @@ input[type=range]{accent-color:var(--acc)}
   </div>
 </div>
 <div id="toast"></div>
+<div id="menu" class="hidden"></div>
 <div id="modal" class="hidden"></div>
 
 <!-- ЛОГИКА (генератор уровней и солвер). Исполняется и в основном потоке, и в фоновом Worker -->
@@ -1255,7 +1267,7 @@ function hitTube(x,y){
 }
 cv.addEventListener('pointerdown',e=>{
   Snd.warm();
-  if(!G||!modal.classList.contains('hidden'))return;
+  if(!G||uiOpen())return;
   const r=cv.getBoundingClientRect();
   const i=hitTube(e.clientX-r.left,e.clientY-r.top);
   if(i>=0)onTube(i);
@@ -1448,71 +1460,101 @@ async function startCustom(p,seed){
 function openModal(html,cls){modal.innerHTML='<div class="card '+(cls||'')+'">'+html+'</div>';modal.classList.remove('hidden');}
 function closeModal(){modal.classList.add('hidden');modal.textContent='';kick();}
 const sw=(id,on)=>'<span class="sw"><input type="checkbox" id="'+id+'"'+(on?' checked':'')+'><i></i></span>';
+const menuEl=$('menu');let menuOn=false,menuTab=0,menuAnim=null;
+const MTABS=[['levels','Уровни'],['custom','Своя игра'],['settings','Настройки']];
+function uiOpen(){return menuOn||!modal.classList.contains('hidden');}
+const tgl=(id,title,sub,on)=>'<div class="row2"><div><div class="t">'+title+'</div>'+(sub?'<div class="s">'+sub+'</div>':'')+'</div>'+sw(id,on)+'</div>';
+function paneLevels(){
+  const P=PR(S.diff),cur=G.meta.kind==='level'&&G.meta.diff===S.diff?G.meta.level:-1,total=Math.max(40,P.max+24);
+  const stars=Object.values(P.stars).reduce((a,b)=>a+b,0),done=Object.keys(P.done).length,pts=Object.values(P.score).reduce((a,b)=>a+b,0);
+  let h='<div class="seg fill" style="margin-bottom:14px">'+DIFFS.map((d,i)=>'<button data-diff="'+i+'" class="'+(i===S.diff?'on':'')+'">'+d[0]+'</button>').join('')+'</div>';
+  h+='<div class="sum"><span><b>'+done+'</b>пройдено</span>'+(S.score?'<span><b>'+stars+'</b>звёзд</span><span><b>'+pts+'</b>очков</span>':'')+'</div>';
+  h+='<div class="jump"><input id="jmp" type="number" min="1" placeholder="Номер уровня"><button class="btn" id="jmpGo">Перейти</button></div><div class="grid">';
+  for(let L=1;L<=total;L++){const st=P.stars[L]||0;h+='<button data-lv="'+L+'" class="lv'+(L===cur?' cur':'')+'"><b>'+L+'</b><small>'+(P.done[L]?(S.score&&st?'★'.repeat(st):'✓'):'')+'</small></button>';}
+  return h+'</div><div class="note">Сложность определяет, насколько уровни тяжёлые и сколько цветов с первого уровня. Прогресс считается отдельно для каждой сложности. Один номер всегда даёт один и тот же уровень.</div>';
+}
+function paneCustom(){
+  const c=SAVE.custom;
+  const rng=(id,l,min,max,v)=>'<label class="rng"><span>'+l+'</span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" value="'+v+'"><b id="'+id+'V">'+v+'</b></label>';
+  return rng('cC','Цветов',2,14,c.colors)+rng('cE','Пустых пробирок',1,4,c.empties)+rng('cK','Высота пробирки',3,8,c.cap)+
+    tgl('cM','Пробирки разной высоты','',c.mixed)+
+    tgl('cH','Скрытые цвета','Видна только верхняя капля',c.hidden)+
+    tgl('cMu','Цвет в нескольких пробирках','Один цвет занимает 2–3 пробирки',c.multi)+
+    tgl('cL','Закрытые пробирки','Откроются, когда соберёте нужное число',!!c.locks)+
+    tgl('cP','Без пустых пробирок','Все пробирки частично залиты',c.partial)+
+    '<div class="jump" style="margin-top:16px"><input type="text" id="cS" placeholder="Зерно (пусто: случайное)"><button class="btn" id="cGo">Создать</button></div>'+
+    '<div class="note">С одной пустой пробиркой уровни самые жёсткие. При очень больших настройках создание может занять несколько секунд. В режиме «без пустых» ползунок «Пустых пробирок» задаёт число лишних пробирок.</div>';
+}
+function paneSettings(){
+  return '<div class="row2 col"><div class="t">Скорость переливания</div><div class="seg">'+SPEEDS.map((sp,i)=>'<button data-spd="'+i+'" class="'+(i===S.speed?'on':'')+'">'+sp[0]+'</button>').join('')+'</div></div>'+
+    tgl('sScore','Очки и звёзды','Откаты, подсказки и лишние пробирки уменьшают счёт',S.score)+
+    tgl('sDead','Сообщать о тупике','Предупреждать, когда ходы ещё есть, а решить уже нельзя. Без штрафа. Выключите, если считаете это подсказкой.',S.deadCheck)+
+    tgl('sSport','Спортивный режим','Очки медленно тают со временем, как в шахматах с часами. Время идёт, только когда вы играете: пауза в меню, при тупике и когда игра свёрнута.',S.sport)+
+    tgl('sSound','Звук','',S.sound)+tgl('sHaptic','Вибрация','',S.haptic)+
+    tgl('sSym','Символы на цветах','Помогают различать похожие оттенки',S.symbols)+
+    '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
+    '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
+    '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 08:47 UTC</div>'+
+    '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
+}
+function menuFill(){
+  const scr=[...menuEl.querySelectorAll('.mpane')].map(p=>p.scrollTop);
+  const panes=[paneLevels(),paneCustom(),paneSettings()];
+  menuEl.innerHTML='<div class="mh"><div class="seg">'+MTABS.map((t,i)=>'<button data-tab="'+i+'" class="'+(i===menuTab?'on':'')+'">'+t[1]+'</button>').join('')+'</div><button class="disc x" id="mClose" aria-label="Закрыть">'+ico('close')+'</button></div>'+
+    '<div class="mviewport"><div class="mtrack" id="mTrack" style="transform:translateX(-'+(menuTab*33.3333)+'%)">'+panes.map(p=>'<div class="mpane"><div class="in">'+p+'</div></div>').join('')+'</div></div>';
+  menuEl.querySelectorAll('.mpane').forEach((p,i)=>p.scrollTop=scr[i]||0);
+  menuBind();
+}
+function menuGo(i){
+  if(i===menuTab)return;menuTab=i;
+  menuEl.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('on',+b.dataset.tab===i));
+  $('mTrack').style.transform='translateX(-'+(i*33.3333)+'%)';
+}
 function openMenu(tab){
-  tab=tab||'levels';
-  const tabs=[['levels','Уровни'],['custom','Своя игра'],['settings','Настройки']];
-  let h='<div class="mh"><div class="seg">'+tabs.map(t=>'<button data-tab="'+t[0]+'" class="'+(t[0]===tab?'on':'')+'">'+t[1]+'</button>').join('')+'</div><button class="disc x" id="mClose" aria-label="Закрыть">'+ico('close')+'</button></div>';
-  if(tab==='levels'){
-    const P=PR(S.diff),cur=G.meta.kind==='level'&&G.meta.diff===S.diff?G.meta.level:-1,total=Math.max(40,P.max+24);
-    const stars=Object.values(P.stars).reduce((a,b)=>a+b,0),done=Object.keys(P.done).length,pts=Object.values(P.score).reduce((a,b)=>a+b,0);
-    h+='<div class="seg" style="margin-bottom:14px;display:inline-flex">'+DIFFS.map((d,i)=>'<button data-diff="'+i+'" class="'+(i===S.diff?'on':'')+'">'+d[0]+'</button>').join('')+'</div>';
-    h+='<div class="sum"><span><b>'+done+'</b>пройдено</span>'+(S.score?'<span><b>'+stars+'</b>звёзд</span><span><b>'+pts+'</b>очков</span>':'')+'</div>';
-    h+='<div class="jump"><input id="jmp" type="number" min="1" placeholder="Номер уровня"><button class="btn" id="jmpGo">Перейти</button></div><div class="grid">';
-    for(let L=1;L<=total;L++){const st=P.stars[L]||0;h+='<button data-lv="'+L+'" class="lv'+(L===cur?' cur':'')+'"><b>'+L+'</b><small>'+(P.done[L]?(S.score&&st?'★'.repeat(st):'✓'):'')+'</small></button>';}
-    h+='</div><div class="note">Сложность определяет, насколько уровни тяжёлые и сколько цветов с первого уровня. Прогресс считается отдельно для каждой сложности. Один номер всегда даёт один и тот же уровень.</div>';
-  }else if(tab==='custom'){
-    const c=SAVE.custom;
-    const rng=(id,l,min,max,v)=>'<label class="rng"><span>'+l+'</span><input type="range" id="'+id+'" min="'+min+'" max="'+max+'" value="'+v+'"><b id="'+id+'V">'+v+'</b></label>';
-    h+=rng('cC','Цветов',2,14,c.colors)+rng('cE','Пустых пробирок',1,4,c.empties)+rng('cK','Высота пробирки',3,8,c.cap)+
-      '<label class="chk"><input type="checkbox" id="cM"'+(c.mixed?' checked':'')+'>Пробирки разной высоты</label>'+
-      '<label class="chk"><input type="checkbox" id="cH"'+(c.hidden?' checked':'')+'>Скрытые цвета: видна только верхняя капля</label>'+
-      '<label class="chk"><input type="checkbox" id="cMu"'+(c.multi?' checked':'')+'>Цвет занимает несколько пробирок</label>'+
-      '<label class="chk"><input type="checkbox" id="cL"'+(c.locks?' checked':'')+'>Закрытые пробирки: откроются, когда соберёте нужное число</label>'+
-      '<label class="chk"><input type="checkbox" id="cP"'+(c.partial?' checked':'')+'>Без пустых пробирок: все частично залиты</label>'+
-      '<div class="jump" style="margin-top:14px"><input type="text" id="cS" placeholder="Зерно, например 42 (пусто: случайное)"><button class="btn" id="cGo">Создать</button></div>'+
-      '<div class="note">С одной пустой пробиркой уровни самые жёсткие. При очень больших настройках создание может занять несколько секунд. В режиме «без пустых» ползунок «Пустых пробирок» задаёт число лишних пробирок.</div>';
-  }else{
-    h+='<div class="row2 col"><div class="t">Скорость переливания</div><div class="seg">'+SPEEDS.map((sp,i)=>'<button data-spd="'+i+'" class="'+(i===S.speed?'on':'')+'">'+sp[0]+'</button>').join('')+'</div></div>'+
-      '<div class="row2"><div><div class="t">Очки и звёзды</div><div class="s">Откаты, подсказки и лишние пробирки уменьшают счёт</div></div>'+sw('sScore',S.score)+'</div>'+
-      '<div class="row2"><div><div class="t">Сообщать о тупике</div><div class="s">Предупреждать, когда ходы ещё есть, а решить уже нельзя. Без штрафа. Выключите, если считаете это подсказкой.</div></div>'+sw('sDead',S.deadCheck)+'</div>'+
-      '<div class="row2"><div><div class="t">Спортивный режим</div><div class="s">Очки медленно тают со временем, как в шахматах с часами. Время идёт, только когда вы играете: пауза в меню, при тупике и когда игра свёрнута.</div></div>'+sw('sSport',S.sport)+'</div>'+
-      '<div class="row2"><div><div class="t">Звук</div></div>'+sw('sSound',S.sound)+'</div>'+
-      '<div class="row2"><div><div class="t">Вибрация</div></div>'+sw('sHaptic',S.haptic)+'</div>'+
-      '<div class="row2"><div><div class="t">Символы на цветах</div><div class="s">Помогают различать похожие оттенки</div></div>'+sw('sSym',S.symbols)+'</div>'+
-      '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
-      '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
-      '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-      '<div class="note" style="text-align:center">Версия игры: 05.12 02:02 UTC</div>'+
-      '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
+  const i=Math.max(0,MTABS.findIndex(t=>t[0]===(tab||'levels')));
+  if(menuOn){menuTab=i;menuFill();return;}   // перерисовка уже открытого меню без анимации
+  menuTab=i;menuOn=true;menuFill();menuEl.classList.remove('hidden');
+  const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+  if(menuAnim)menuAnim.cancel();
+  if(menuEl.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    menuAnim=menuEl.animate([{clipPath:'circle(0px at '+x+'px '+y+'px)',opacity:.4},{clipPath:'circle('+R+'px at '+x+'px '+y+'px)',opacity:1}],{duration:520,easing:'cubic-bezier(.45,.05,.2,1)'});
   }
-  openModal(h);
-  const q=s=>modal.querySelector(s);
-  q('#mClose').onclick=closeModal;
-  modal.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>openMenu(b.dataset.tab));
-  modal.querySelectorAll('[data-diff]').forEach(b=>b.onclick=()=>{S.diff=+b.dataset.diff;store.save(SAVE);openMenu('levels');});
-  modal.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{closeModal();startLevel(+b.dataset.lv,S.diff);});
-  modal.querySelectorAll('[data-spd]').forEach(b=>b.onclick=()=>{S.speed=+b.dataset.spd;store.save(SAVE);openMenu('settings');});
-  modal.querySelectorAll('[data-th]').forEach(b=>b.onclick=()=>{S.theme=b.dataset.th==='auto'?'auto':+b.dataset.th;store.save(SAVE);applyTheme(themeIndex(G.meta.kind==='level'?G.meta.level:1));openMenu('settings');});
-  if(tab==='levels'){q('#jmpGo').onclick=()=>{const v=+q('#jmp').value;if(v>=1){closeModal();startLevel(v,S.diff);}};}
-  if(tab==='custom'){
-    ['cC','cE','cK'].forEach(id=>q('#'+id).oninput=()=>q('#'+id+'V').textContent=q('#'+id).value);
-    q('#cGo').onclick=()=>{
-      const p={colors:+q('#cC').value,empties:+q('#cE').value,cap:+q('#cK').value,mixed:q('#cM').checked,hidden:q('#cH').checked,partial:q('#cP').checked,multi:q('#cMu').checked,locks:q('#cL').checked?Math.min(3,Math.max(1,Math.floor(+q('#cC').value/4))):0,extraTubes:Math.min(+q('#cE').value,3)};
-      SAVE.custom=p;store.save(SAVE);closeModal();startCustom(p,q('#cS').value.trim());
-    };
-  }
-  if(tab==='settings'){
-    q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
-    q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=false;hud();}};
-    q('#sSport').onchange=e=>{S.sport=e.target.checked;store.save(SAVE);hud();};
-    q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
-    q('#sHaptic').onchange=e=>{S.haptic=e.target.checked;store.save(SAVE);buzz(30);};
-    q('#sScore').onchange=e=>{S.score=e.target.checked;store.save(SAVE);hud();};
-    q('#xCopy').onclick=async()=>{const c=exportCode();try{await navigator.clipboard.writeText(c);toast('Код скопирован');}catch(e){const i=q('#xIn');i.value=c;i.select();toast('Скопируйте код из поля');}};
-    q('#xQR').onclick=showQR;
-    q('#xGo').onclick=async()=>{try{await importAny(q('#xIn').value);toast('Прогресс загружен');openMenu('levels');}catch(e){toast(e.message||'Не получилось прочитать код',3000);}};
-    q('#sReset').onclick=()=>{if(confirm('Сбросить весь прогресс?')){SAVE.prog={};SAVE.game=null;store.save(SAVE);location.reload();}};
-  }
+}
+function closeMenu(){
+  if(!menuOn)return;menuOn=false;
+  const done=()=>{menuEl.classList.add('hidden');menuEl.textContent='';kick();};
+  const r=$('bMenu').getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2,R=Math.hypot(Math.max(x,innerWidth-x),Math.max(y,innerHeight-y));
+  if(menuAnim)menuAnim.cancel();
+  if(menuEl.animate&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
+    menuAnim=menuEl.animate([{clipPath:'circle('+R+'px at '+x+'px '+y+'px)',opacity:1},{clipPath:'circle(0px at '+x+'px '+y+'px)',opacity:.4}],{duration:340,easing:'cubic-bezier(.5,0,.75,.4)',fill:'forwards'});
+    menuAnim.onfinish=()=>{menuAnim=null;done();};
+  }else done();
+}
+function menuBind(){
+  const q=s=>menuEl.querySelector(s),all=s=>menuEl.querySelectorAll(s);
+  q('#mClose').onclick=closeMenu;
+  all('[data-tab]').forEach(b=>b.onclick=()=>menuGo(+b.dataset.tab));
+  all('[data-diff]').forEach(b=>b.onclick=()=>{S.diff=+b.dataset.diff;store.save(SAVE);menuFill();});
+  all('[data-lv]').forEach(b=>b.onclick=()=>{closeMenu();startLevel(+b.dataset.lv,S.diff);});
+  all('[data-spd]').forEach(b=>b.onclick=()=>{S.speed=+b.dataset.spd;store.save(SAVE);menuFill();});
+  all('[data-th]').forEach(b=>b.onclick=()=>{S.theme=b.dataset.th==='auto'?'auto':+b.dataset.th;store.save(SAVE);applyTheme(themeIndex(G.meta.kind==='level'?G.meta.level:1));menuFill();});
+  q('#jmpGo').onclick=()=>{const v=+q('#jmp').value;if(v>=1){closeMenu();startLevel(v,S.diff);}};
+  ['cC','cE','cK'].forEach(id=>q('#'+id).oninput=()=>q('#'+id+'V').textContent=q('#'+id).value);
+  q('#cGo').onclick=()=>{
+    const p={colors:+q('#cC').value,empties:+q('#cE').value,cap:+q('#cK').value,mixed:q('#cM').checked,hidden:q('#cH').checked,partial:q('#cP').checked,multi:q('#cMu').checked,locks:q('#cL').checked?Math.min(3,Math.max(1,Math.floor(+q('#cC').value/4))):0,extraTubes:Math.min(+q('#cE').value,3)};
+    SAVE.custom=p;store.save(SAVE);closeMenu();startCustom(p,q('#cS').value.trim());
+  };
+  q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
+  q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=false;hud();}};
+  q('#sSport').onchange=e=>{S.sport=e.target.checked;store.save(SAVE);hud();};
+  q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
+  q('#sHaptic').onchange=e=>{S.haptic=e.target.checked;store.save(SAVE);buzz(30);};
+  q('#sScore').onchange=e=>{S.score=e.target.checked;store.save(SAVE);hud();menuFill();};
+  q('#xCopy').onclick=async()=>{const c=exportCode();try{await navigator.clipboard.writeText(c);toast('Код скопирован');}catch(e){const i=q('#xIn');i.value=c;i.select();toast('Скопируйте код из поля');}};
+  q('#xQR').onclick=showQR;
+  q('#xGo').onclick=async()=>{try{await importAny(q('#xIn').value);toast('Прогресс загружен');menuTab=0;menuFill();}catch(e){toast(e.message||'Не получилось прочитать код',3000);}};
+  q('#sReset').onclick=()=>{if(confirm('Сбросить весь прогресс?')){SAVE.prog={};SAVE.game=null;store.save(SAVE);location.reload();}};
 }
 
 /* ---------- перенос прогресса между устройствами ---------- */
@@ -1595,7 +1637,7 @@ async function showQR(){
     const n=qr.getModuleCount(),k=Math.ceil(640/(n+8)),c=$('qrc');c.width=c.height=(n+8)*k;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.fillStyle='#1a1230';
     for(let r=0;r<n;r++)for(let q2=0;q2<n;q2++)if(qr.isDark(r,q2))x.fillRect((q2+4)*k,(r+4)*k,k,k);
   }
-  $('qOk').onclick=()=>openMenu('settings');
+  $('qOk').onclick=closeModal;
 }
 // Ссылка с QR: #TB2.… предлагает загрузить прогресс
 async function hashImport(){
@@ -1615,7 +1657,7 @@ function armIdle(){
   if(CONFIG.IDLE_MS>0)idleT=setTimeout(nudge,CONFIG.IDLE_MS);
 }
 function nudge(){
-  if(!G||G.won||G.dead||jobs.length||!modal.classList.contains('hidden')||document.hidden){armIdle();return;}
+  if(!G||G.won||G.dead||jobs.length||uiOpen()||document.hidden){armIdle();return;}
   $('bHint').classList.add('nudge');
   toast('Застряли? Нажмите на лампочку, и я покажу ход.',5000);
 }
@@ -1625,7 +1667,7 @@ addEventListener('pointerdown',armIdle,true);addEventListener('keydown',armIdle,
 let lastTick=performance.now();
 setInterval(()=>{
   const n=performance.now(),dt=Math.min(.6,(n-lastTick)/1000);lastTick=n;
-  if(!G||G.won||G.winPending||document.hidden||!modal.classList.contains('hidden')||!$('deadcard').hidden)return;
+  if(!G||G.won||G.winPending||document.hidden||uiOpen()||!$('deadcard').hidden)return;
   G.time=(G.time||0)+dt;
   if(S.sport){$('tTime').textContent=fmtT(G.time);if(S.score)$('tScore').textContent=calcScore().score;}
 },250);
@@ -1646,11 +1688,11 @@ $('bMenu').onclick=()=>openMenu('levels');
 $('dLook').onclick=()=>{G.ignoreDead=true;G.dead=false;hud();toast('Хорошо, больше не предупреждаю на этом уровне. «Заново» вернёт предупреждения.',3600);};
 $('bUndo').onclick=onUndo;$('bBack').onclick=onBack;
 $('bRestart').onclick=onRestart;$('bHint').onclick=onHint;$('bAdd').onclick=onAdd;
-modal.addEventListener('click',e=>{if(e.target===modal&&modal.querySelector('.mh'))closeModal();});
+
 window.addEventListener('keydown',e=>{
   if(e.ctrlKey||e.metaKey||e.altKey||!G)return;
-  const open=!modal.classList.contains('hidden');
-  if(e.key==='Escape'){if(open&&modal.querySelector('.mh'))closeModal();else if(!open)openMenu('levels');return;}
+  const open=uiOpen();
+  if(e.key==='Escape'){if(menuOn)closeMenu();else if(!open)openMenu('levels');return;}
   if(open)return;
   const k=e.key.toLowerCase();
   if(k==='z'||k==='я')onUndo();else if(k==='r'||k==='к')onRestart();else if(k==='h'||k==='р')onHint();else if(k==='n'||k==='т')onAdd();else if(k==='m'||k==='ь')openMenu('levels');
