@@ -256,7 +256,7 @@ function shuffle(arr,rnd){for(var i=arr.length-1;i>0;i--){var j=Math.floor(rnd()
 function copiesFor(nc,E){
   var cp=[];
   for(var q=0;q<nc;q++){var k=1;if(q===0&&E>=14)k=3;else if(q<Math.ceil(nc/2)+1&&E>=3)k=2;cp.push(k);}
-  while(cp.reduce(function(a,b){return a+b},0)>11){var mi=cp.indexOf(Math.max.apply(null,cp));cp[mi]--;}
+  while(cp.reduce(function(a,b){return a+b},0)>12){var mi=cp.indexOf(Math.max.apply(null,cp));cp[mi]--;}
   return cp;
 }
 function levelSeed(L,off){return L*7919+13+off*100003;}
@@ -273,7 +273,7 @@ function levelParams(L,off){
   else if(kind===3){p.hidden=true;p.colors=Math.min(c2,10);}
   else if(kind===4&&E>=12){p.cap=E>=50?6:5;p.colors=Math.min(c2,p.cap===6?8:10);}
   else if(kind===6){ // несколько пробирок одного цвета
-    var nc=Math.min(8,3+Math.floor(E*0.12));
+    var nc=Math.min(10,4+Math.floor(E*0.15));
     p.multi=true;p.copies=copiesFor(nc,E);p.colors=nc;
   }
   else if(kind===7){ // запертые пробирки: открываются после сборки нескольких других
@@ -1495,7 +1495,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 05.12 08:50 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 05.12 08:51 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
