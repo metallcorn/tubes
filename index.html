@@ -239,6 +239,13 @@ var DIFFS=[['Лёгкая',0],['Средняя',10],['Сложная',25],['Эк
 
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 function shuffle(arr,rnd){for(var i=arr.length-1;i>0;i--){var j=Math.floor(rnd()*(i+1));var x=arr[i];arr[i]=arr[j];arr[j]=x}return arr}
+// Сколько пробирок занимает каждый цвет (1–3), всего не больше 11 пробирок с жидкостью
+function copiesFor(nc,E){
+  var cp=[];
+  for(var q=0;q<nc;q++){var k=1;if(q===0&&E>=14)k=3;else if(q<Math.ceil(nc/2)+1&&E>=3)k=2;cp.push(k);}
+  while(cp.reduce(function(a,b){return a+b},0)>11){var mi=cp.indexOf(Math.max.apply(null,cp));cp[mi]--;}
+  return cp;
+}
 function levelSeed(L,off){return L*7919+13+off*100003;}
 
 // Параметры уровня. L — номер, off — смещение сложности. Тип уровня чередуется по кругу из 5.
@@ -246,18 +253,26 @@ function levelParams(L,off){
   var E=L+off;
   var c2=Math.min(14,5+Math.floor(E*0.3));          // цветов в обычных уровнях
   var ct=Math.min(8,4+Math.floor(E*0.1));           // цветов в «тесных» уровнях (1 пустая пробирка)
-  var kind=(L-1)%6;
+  var kind=(L-1)%8;
   var p={colors:c2,cap:4,empties:2,hidden:false,mixed:false,kind:kind};
   if(kind===1){p.empties=1;p.colors=ct;if(E>=45&&ct<=7)p.cap=5;}
   else if(kind===2){p.mixed=true;p.cap=E>=30?5:4;p.colors=Math.min(c2,12);}
   else if(kind===3){p.hidden=true;p.colors=Math.min(c2,10);}
   else if(kind===4&&E>=12){p.cap=E>=50?6:5;p.colors=Math.min(c2,p.cap===6?8:10);}
+  else if(kind===6){ // несколько пробирок одного цвета
+    var nc=Math.min(8,3+Math.floor(E*0.12));
+    p.multi=true;p.copies=copiesFor(nc,E);p.colors=nc;
+  }
+  else if(kind===7){ // запертые пробирки: открываются после сборки нескольких других
+    p.colors=Math.min(c2,10);p.locks=E>=40?3:E>=18?2:1;
+  }
   else if(kind===5){p.partial=true;p.empties=0;p.extraTubes=E>=35?1:2;p.colors=Math.min(c2,10);}   // нет пустых пробирок: все частично залиты
   return p;
 }
 
-function canPour(tubes,caps,i,j){
+function canPour(tubes,caps,i,j,lk){
   if(i===j) return 0;
+  if(lk&&(lk[i]||lk[j])) return 0;
   var a=tubes[i],b=tubes[j];
   if(!a.length||b.length>=caps[j]) return 0;
   var top=a[a.length-1];
@@ -265,7 +280,28 @@ function canPour(tubes,caps,i,j){
   var run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
   return Math.min(run,caps[j]-b.length);
 }
-function isSolved(tubes){
+function colourTotals(tubes){var t={};for(var i=0;i<tubes.length;i++)for(var k=0;k<tubes[i].length;k++){var c=tubes[i][k];t[c]=(t[c]||0)+1;}return t;}
+function isDoneTube(t,cap,tot){
+  if(!t.length)return false;var c=t[0];
+  for(var q=1;q<t.length;q++)if(t[q]!==c)return false;
+  return t.length===tot[c]||t.length===cap;
+}
+// запертые пробирки: need[i]>0 — открывается, когда собрано не меньше need[i] пробирок
+function lockFlags(tubes,caps,need,tot){
+  if(!need)return null;
+  var done=0,i;for(i=0;i<tubes.length;i++)if(isDoneTube(tubes[i],caps[i],tot))done++;
+  var lk=new Array(tubes.length);for(i=0;i<tubes.length;i++)lk[i]=need[i]>0&&done<need[i];
+  return lk;
+}
+function doneCount(tubes,caps,tot){var d=0;for(var i=0;i<tubes.length;i++)if(isDoneTube(tubes[i],caps[i],tot))d++;return d;}
+function isSolved(tubes,caps,tot){
+  if(caps){
+    tot=tot||colourTotals(tubes);
+    for(var k=0;k<tubes.length;k++){var t=tubes[k];if(!t.length)continue;
+      var c=t[0];for(var q=1;q<t.length;q++)if(t[q]!==c)return false;
+      if(t.length!==tot[c]&&t.length!==caps[k])return false;}
+    return true;
+  }
   var seen={};
   for(var k=0;k<tubes.length;k++){
     var t=tubes[k];if(!t.length)continue;
@@ -275,12 +311,13 @@ function isSolved(tubes){
   }
   return true;
 }
-function anyUsefulMove(tubes,caps){
+function anyUsefulMove(tubes,caps,need){
+  var lk=need?lockFlags(tubes,caps,need,colourTotals(tubes)):null;
   for(var i=0;i<tubes.length;i++){
     var a=tubes[i];if(!a.length)continue;
     var uniform=a.every(function(x){return x===a[0]});
     for(var j=0;j<tubes.length;j++){
-      if(!canPour(tubes,caps,i,j))continue;
+      if(!canPour(tubes,caps,i,j,lk))continue;
       if(!tubes[j].length&&uniform&&caps[j]===caps[i])continue;
       return true;
     }
@@ -289,11 +326,12 @@ function anyUsefulMove(tubes,caps){
 }
 
 // Солвер (взвешенный A*). [[i,j],...] — решение; null — решения НЕТ (доказано); undefined — не уложился в лимит
-function solve(tubes,caps,maxNodes){
+function solve(tubes,caps,maxNodes,need){
   var n=tubes.length;
   var ncol=0,sc={};tubes.forEach(function(t){t.forEach(function(c){if(!sc[c]){sc[c]=1;ncol++;}})});
-  function heur(s){var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(k===0||t[k]!==t[k-1])b++;}return b-ncol;}
-  function key(s){var p=new Array(n);for(var i=0;i<n;i++)p[i]=s[i].join('.')+'/'+caps[i];p.sort();return p.join('|');}
+  var tot=colourTotals(tubes),mc=Math.max.apply(null,caps),minTubes=0;for(var cc in tot)minTubes+=Math.ceil(tot[cc]/mc);
+  function heur(s){var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(k===0||t[k]!==t[k-1])b++;}return b-minTubes;}
+  function key(s){var p=new Array(n);for(var i=0;i<n;i++)p[i]=s[i].join('.')+'/'+caps[i]+(need?'/'+need[i]:'');p.sort();return p.join('|');}
   var heap=[];
   function push(f,node){heap.push({f:f,node:node});var i=heap.length-1;while(i>0){var p=(i-1)>>1;if(heap[p].f<=heap[i].f)break;var x=heap[p];heap[p]=heap[i];heap[i]=x;i=p;}}
   function pop(){var top=heap[0];var last=heap.pop();if(heap.length){heap[0]=last;var i=0;for(;;){var l=2*i+1,r=l+1,m=i;if(l<heap.length&&heap[l].f<heap[m].f)m=l;if(r<heap.length&&heap[r].f<heap[m].f)m=r;if(m===i)break;var x=heap[m];heap[m]=heap[i];heap[i]=x;i=m;}}return top.node;}
@@ -304,16 +342,17 @@ function solve(tubes,caps,maxNodes){
   var nodes=0;
   while(heap.length){
     var cur=pop();
-    if(isSolved(cur.s)){var path=[];for(var x=cur;x.p;x=x.p)path.push(x.m);return path.reverse();}
+    if(isSolved(cur.s,caps,tot)){var path=[];for(var x=cur;x.p;x=x.p)path.push(x.m);return path.reverse();}
     if(++nodes>maxNodes) return undefined;
-    var s=cur.s;
+    var s=cur.s,lk=need?lockFlags(s,caps,need,tot):null;
     for(var i=0;i<n;i++){
-      var a=s[i];if(!a.length)continue;
+      var a=s[i];if(!a.length)continue;if(lk&&lk[i])continue;
       var top=a[a.length-1];var run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
       var uniform=run===a.length;
       var emptyCaps={};
       for(var j=0;j<n;j++){
         if(i===j)continue;
+        if(lk&&lk[j])continue;
         var b=s[j];
         if(b.length>=caps[j])continue;
         if(b.length===0){if((uniform&&caps[j]===caps[i])||emptyCaps[caps[j]])continue;emptyCaps[caps[j]]=1;}
@@ -343,6 +382,15 @@ function randomLayout(p,rnd,empties){
     fills.forEach(function(f){tubes2.push(bag2.slice(pos2,pos2+f));caps2.push(p.cap);pos2+=f;});
     return {tubes:tubes2,caps:caps2,counts:counts2};
   }
+  if(p.multi){
+    var mc2=[],bag3=[];
+    for(var c4=0;c4<p.colors;c4++){mc2.push(p.copies[c4]*p.cap);for(var k4=0;k4<p.copies[c4]*p.cap;k4++)bag3.push(c4);}
+    shuffle(bag3,rnd);
+    var tubes3=[],caps3=[];
+    for(var pos3=0;pos3<bag3.length;pos3+=p.cap){tubes3.push(bag3.slice(pos3,pos3+p.cap));caps3.push(p.cap);}
+    for(var e3=0;e3<empties;e3++){tubes3.push([]);caps3.push(p.cap);}
+    return {tubes:tubes3,caps:caps3,counts:mc2};
+  }
   var counts=[];
   for(var c=0;c<p.colors;c++)counts.push(p.mixed?3+Math.floor(rnd()*Math.max(1,p.cap-2)):p.cap);
   var bag=[];counts.forEach(function(n,c){for(var k=0;k<n;k++)bag.push(c)});
@@ -355,7 +403,7 @@ function randomLayout(p,rnd,empties){
   return {tubes:tubes,caps:caps,counts:counts};
 }
 function hasDoneTube(lay){
-  return lay.tubes.some(function(t){return t.length&&t.every(function(x){return x===t[0]})&&t.length===lay.counts[t[0]];});
+  return lay.tubes.some(function(t,i){return t.length&&t.every(function(x){return x===t[0]})&&(t.length===lay.counts[t[0]]||t.length===lay.caps[i]);});
 }
 
 // Обратная генерация: из решённой позиции делаем обратные ходы -> решаемость гарантирована (запасной вариант)
@@ -363,7 +411,7 @@ function topRun(a){var t=a[a.length-1],r=1;while(r<a.length&&a[a.length-1-r]===t
 function scrambleLevel(p,seed,empties){
   var rnd=mulberry32(seed>>>0);
   var tubes=[],caps=[];
-  for(var c=0;c<p.colors;c++){var n=p.mixed?3+Math.floor(rnd()*Math.max(1,p.cap-2)):p.cap;var a=[];for(var k=0;k<n;k++)a.push(c);tubes.push(a);caps.push(n);}
+  for(var c=0;c<p.colors;c++){var cps=p.multi?p.copies[c]:1;for(var cq=0;cq<cps;cq++){var n=p.mixed?3+Math.floor(rnd()*Math.max(1,p.cap-2)):p.cap;var a=[];for(var k=0;k<n;k++)a.push(c);tubes.push(a);caps.push(n);}}
   var m=Math.max.apply(null,caps);for(var e=0;e<empties;e++){tubes.push([]);caps.push(m);}
   var n2=tubes.length,done=0,guard=0,last=null,moves=900;
   while(done<moves&&guard++<moves*60){
@@ -383,13 +431,13 @@ function scrambleLevel(p,seed,empties){
 
 // «Живучесть»: доля позиций через 2 случайных осмысленных хода, из которых решение ещё существует.
 // Чем выше, тем больше способов решить уровень и тем реже игрок ловит тупик.
-function succList(tubes,caps){
-  var out=[];
+function succList(tubes,caps,need){
+  var out=[];var lk=need?lockFlags(tubes,caps,need,colourTotals(tubes)):null;
   for(var i=0;i<tubes.length;i++){
     var a=tubes[i];if(!a.length)continue;
     var uniform=a.every(function(x){return x===a[0]});
     for(var j=0;j<tubes.length;j++){
-      var am=canPour(tubes,caps,i,j);if(!am)continue;
+      var am=canPour(tubes,caps,i,j,lk);if(!am)continue;
       if(!tubes[j].length&&uniform&&caps[j]===caps[i])continue;
       var t=tubes.map(function(x){return x.slice()});
       var mv=t[i].splice(t[i].length-am,am);for(var q=0;q<mv.length;q++)t[j].push(mv[q]);
@@ -399,13 +447,13 @@ function succList(tubes,caps){
   return out;
 }
 function robustScore(lay,seed){
-  var rnd=mulberry32(seed>>>0),s1=succList(lay.tubes,lay.caps);
+  var rnd=mulberry32(seed>>>0),s1=succList(lay.tubes,lay.caps,lay.need);
   if(!s1.length)return 0;
   var alive=0,N=16;
   for(var q=0;q<N;q++){
-    var t=s1[Math.floor(rnd()*s1.length)],s2=succList(t,lay.caps);
+    var t=s1[Math.floor(rnd()*s1.length)],s2=succList(t,lay.caps,lay.need);
     if(s2.length)t=s2[Math.floor(rnd()*s2.length)];
-    if(solve(t,lay.caps,6000)!==null)alive++;
+    if(solve(t,lay.caps,6000,lay.need)!==null)alive++;
   }
   return alive/N;
 }
@@ -465,7 +513,34 @@ function makePartial(p,seed){
   }
   return best||scrambleLevel(p,seed,1);
 }
-function makeLevel(p,seed){return p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
+// Запертые пробирки: часть заполненных пробирок закрыта, открывается после сборки need других
+function makeLocked(p,seed){
+  var best=null,cands=0;
+  for(var a=0;a<900&&cands<6;a++){
+    var rnd=mulberry32((Math.imul(seed,2654435761)+a*40503)>>>0);
+    var lay=randomLayout(p,rnd,2);
+    if(hasDoneTube(lay))continue;
+    var idx=[];for(var i=0;i<lay.tubes.length;i++)if(lay.tubes[i].length)idx.push(i);
+    shuffle(idx,rnd);
+    var need=lay.tubes.map(function(){return 0;});
+    var maxNeed=Math.max(1,idx.length-p.locks-1);
+    for(var q=0;q<p.locks;q++)need[idx[q]]=Math.min(maxNeed,2+q+(rnd()<0.4?1:0));
+    lay.need=need;
+    var sol=solve(lay.tubes,lay.caps,SOLVER_NODES,need);
+    if(sol&&sol.length>=p.colors+4){
+      cands++;
+      var rb=robustScore(lay,seed+a);
+      var r={tubes:lay.tubes,caps:lay.caps,need:need,solLen:sol.length,verified:true,rob:rb};
+      if(rb>=0.5)return r;
+      if(!best||rb>best.rob)best=r;
+    }
+  }
+  if(best)return best;
+  var sc=scrambleLevel({colors:p.colors,cap:p.cap,mixed:false},seed,2);
+  var need2=sc.tubes.map(function(){return 0;});
+  return {tubes:sc.tubes,caps:sc.caps,need:need2,solLen:0,verified:true,rob:0};
+}
+function makeLevel(p,seed){return p.locks?makeLocked(p,seed):p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
 
 </script>
 
@@ -496,7 +571,7 @@ const store={load(){try{return JSON.parse(localStorage.getItem('wsort.v2'))||{}}
 let SAVE=store.load();
 SAVE.prog=SAVE.prog||{};
 SAVE.settings=Object.assign({sport:false,deadCheck:true,deadAsked:false,symbols:false,speed:2,diff:2,sound:true,haptic:true,theme:'auto',score:true},SAVE.settings||{});
-SAVE.custom=SAVE.custom||{colors:8,empties:2,cap:4,mixed:false,hidden:false};
+SAVE.custom=SAVE.custom||{colors:8,empties:2,cap:4,mixed:false,hidden:false,multi:false,locks:0};
 const S=SAVE.settings;
 function PR(d){const P=SAVE.prog[d]||(SAVE.prog[d]={max:1,done:{},best:{}});P.score=P.score||{};P.stars=P.stars||{};P.time=P.time||{};return P;}
 const SPEEDS=[['Мгновенно',0],['Обычная',1],['Быстрая',1.8],['Турбо',3]];
@@ -586,7 +661,7 @@ function snap(){return JSON.stringify({tubes:G.tubes,caps:G.caps,rev:G.rev,moves
 function restore(str){Object.assign(G,JSON.parse(str));}
 function persist(){
   if(!G||G.won)SAVE.game=null;
-  else SAVE.game={meta:G.meta,state:snap(),start:G.startSnap,hist:hist.slice(-300),stats:G.stats,par:G.par,time:Math.round(G.time||0)};
+  else SAVE.game={meta:G.meta,state:snap(),start:G.startSnap,hist:hist.slice(-300),stats:G.stats,par:G.par,time:Math.round(G.time||0),need:G.need};
   store.save(SAVE);
 }
 let toastT=0;
@@ -616,18 +691,19 @@ function genLevel(L,d){const off=DIFFS[d][1];return genAsync(d+':'+L,levelParams
 
 /* ---------- логика партии ---------- */
 function computeTotals(){G.totals={};for(const t of G.tubes)for(const c of t)G.totals[c]=(G.totals[c]||0)+1;}
-function isDoneLogical(i){const t=G.tubes[i];return t.length>0&&t.every(x=>x===t[0])&&t.length===G.totals[t[0]];}
+function isDoneLogical(i){return isDoneTube(G.tubes[i],G.caps[i],G.totals);}
+function refreshLocks(){G.lk=G.need?lockFlags(G.tubes,G.caps,G.need,G.totals):null;}
 function normalize(){for(let i=0;i<G.tubes.length;i++){const r=G.rev[i],n=r.length;if(n)r[n-1]=true;if(isDoneLogical(i))r.fill(true);}}
 function rebuildVis(){
   vis=G.tubes.map((t,i)=>t.map((c,k)=>({c,hid:!G.rev[i][k],v:1})));
-  T.forEach((t,i)=>{t.wasDone=isVisDone(i);t.lid=t.wasDone?1.2:-1;});
+  T.forEach((t,i)=>{t.wasDone=isVisDone(i);t.lid=t.wasDone?1.2:-1;t.wasLocked=!!(G.lk&&G.lk[i]);});
 }
 function postUnits(i){return G.tubes[i].map((c,k)=>({c,hid:!G.rev[i][k],v:1}));}
 
 function initGame(base,meta){
-  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:base.solLen||0,intro:RM?9:0,time:0};
+  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:base.solLen||0,intro:RM?9:0,time:0,need:base.need?base.need.slice():null};
   G.rev=G.tubes.map(t=>t.map((_,k)=>!meta.p.hidden||k===t.length-1));
-  computeTotals();normalize();
+  computeTotals();normalize();refreshLocks();
   G.startSnap=snap();G.alive=0;hist=[];sel=-1;jobs=[];hintPair=null;parts.length=0;
   applyTheme(themeIndex(meta.kind==='level'?meta.level:1));
   layout();rebuildVis();hud();persist();kick();armIdle();
@@ -656,13 +732,15 @@ function penalty(n){
 }
 
 function hud(){
-  const m=G.meta;
+  const m=G.meta;refreshLocks();
   $('tWord').textContent=m.kind==='level'?'Уровень':'Своя игра';
   $('tNum').textContent=m.kind==='level'?m.level:'';
   const tags=[];
   if(m.kind==='level')tags.push('<span class="pill d">'+DIFFS[m.diff][0]+'</span>');
   if(m.p.hidden)tags.push('<span class="pill">Скрытые цвета</span>');
   if(m.p.mixed)tags.push('<span class="pill">Разные пробирки</span>');
+  if(m.p.multi)tags.push('<span class="pill">Цвет в нескольких</span>');
+  if(m.p.locks)tags.push('<span class="pill">Закрытые</span>');
   if(m.p.partial)tags.push('<span class="pill">Без пустых пробирок</span>');
   else if(m.p.empties===1)tags.push('<span class="pill">Одна пустая</span>');
   if(m.p.kind===4&&m.p.cap>4)tags.push('<span class="pill">Высокие</span>');
@@ -876,7 +954,7 @@ function isVisDone(i){
   const u=vis[i];if(!u||!u.length||!G)return false;
   if(jobs.some(j=>j.i===i||j.j===i))return false;
   const c=u[0].c;
-  return u.every(x=>x.c===c&&x.v===1&&!x.hid)&&u.length===G.totals[c];
+  return u.every(x=>x.c===c&&x.v===1&&!x.hid)&&(u.length===G.totals[c]||u.length===T[i].cap);
 }
 function avgColor(units){
   let r=0,g=0,b=0,w=0;
@@ -965,6 +1043,19 @@ function drawTube(i,px,py,phi,now,alpha){
     ctx.fillStyle=lg;rr(-wo/2-2,y,wo+4,lh,lh*.42);ctx.fill();
     ctx.fillStyle='rgba(255,255,255,.4)';rr(-wo/2+4,y+lh*.18,wo-8,lh*.16,lh*.08);ctx.fill();
     ctx.restore();
+  }
+  if(G&&G.lk&&G.lk[i]){
+    glassPath(wo,ho);
+    ctx.fillStyle=dark?'rgba(120,135,190,.55)':'rgba(150,165,205,.62)';ctx.fill();
+    ctx.lineWidth=2;ctx.strokeStyle=dark?'rgba(210,220,255,.55)':'rgba(70,90,150,.5)';ctx.stroke();
+    const cy=ho*.42,r=Math.max(7,wo*.2);
+    ctx.lineWidth=Math.max(2,r*.28);ctx.strokeStyle=dark?'#e8edff':'#2c3a66';ctx.lineCap='round';
+    ctx.beginPath();ctx.arc(0,cy-r*.55,r*.62,Math.PI,0);ctx.stroke();
+    ctx.fillStyle=dark?'#e8edff':'#2c3a66';rr(-r,cy-r*.55,r*2,r*1.5,r*.3);ctx.fill();
+    ctx.fillStyle=dark?'#4a5483':'#c9d3f2';ctx.beginPath();ctx.arc(0,cy+r*.1,r*.2,0,7);ctx.fill();
+    const n=lockLeft(i);
+    ctx.fillStyle=dark?'#e8edff':'#2c3a66';ctx.font='800 '+Math.round(Math.max(12,wo*.3))+'px Manrope,sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText('ещё '+n,0,cy+r*2.1);
   }
   ctx.restore();
 }
@@ -1092,6 +1183,9 @@ function syncDone(){
     }
     if(!d)t.lid=-1;
     t.wasDone=d;
+    const lk=!!(G.lk&&G.lk[i]);
+    if(t.wasLocked&&!lk){burst(t.cx+OFFX,t.top+OFFY+t.ho*.4,'#ffffff',18,200);burst(t.cx+OFFX,t.top+OFFY+t.ho*.4,TH.acc,10,160);Snd.done(k++);buzz(30);toast('Открылась ещё одна пробирка',1800);}
+    t.wasLocked=lk;
   }
 }
 function update(dt,now){
@@ -1166,13 +1260,16 @@ function clearHint(){hintPair=null;}
 function onTube(i){
   if(G.won)return;
   clearHint();lastTap=performance.now();
-  if(sel===-1){if(G.tubes[i].length)setSel(i);return;}
+  if(sel===-1){if(G.lk&&G.lk[i]){const n=lockLeft(i);toast('Закрыта. Соберите ещё '+n+' '+plural(n,'пробирку','пробирки','пробирок')+', и она откроется.',2600);return;}if(G.tubes[i].length)setSel(i);return;}
   if(sel===i){setSel(-1);return;}
-  const amt=canPour(G.tubes,G.caps,sel,i);
+  if(G.lk&&(G.lk[i]||G.lk[sel])){const n=lockLeft(G.lk[i]?i:sel);toast('Закрыта. Соберите ещё '+n+' '+plural(n,'пробирку','пробирки','пробирок')+', и она откроется.',2600);return;}
+  const amt=canPour(G.tubes,G.caps,sel,i,G.lk);
   if(!amt){if(G.tubes[i].length)setSel(i);else setSel(-1);return;}
   const from=sel;setSel(-1);
   move(from,i,amt);
 }
+function plural(n,a,b,c){const m=n%10,h=n%100;return m===1&&h!==11?a:(m>=2&&m<=4&&(h<12||h>14))?b:c;}
+function lockLeft(i){return Math.max(1,G.need[i]-doneCount(G.tubes,G.caps,G.totals));}
 function applyMove(i,j,amt){
   const a=G.tubes[i],b=G.tubes[j];
   const moved=a.splice(a.length-amt,amt);
@@ -1189,7 +1286,7 @@ function move(i,j,amt){
   enqueue(i,j,amt,color);
   hud();
   if(G.dead){G.dead=false;hud();}
-  if(isSolved(G.tubes)){G.won=true;G.winPending=true;winStats();persist();kick();return;}
+  if(isSolved(G.tubes,G.caps,G.totals)){G.won=true;G.winPending=true;winStats();persist();kick();return;}
   persist();
   G.deadDirty=true;kick();
 }
@@ -1253,14 +1350,14 @@ function checkDead(){
     if(tok!==deadTok||!G||G.won||G.ignoreDead)return;
     if(!S.deadCheck){ // детектор выключен: сообщаем только когда ходов нет вообще
       G.alive=hist.length;
-      if(!anyUsefulMove(G.tubes,G.caps)){G.dead=true;G.deadHidden=false;G.deadMsg='Ходов не осталось';hud();Snd.dead();buzz(150);}
+      if(!anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=true;G.deadHidden=false;G.deadMsg='Ходов не осталось';hud();Snd.dead();buzz(150);}
       return;
     }
-    const sol=solve(G.tubes,G.caps,CONFIG.DEAD_NODES);
+    const sol=solve(G.tubes,G.caps,CONFIG.DEAD_NODES,G.need);
     if(tok!==deadTok||G.won)return;
     if(sol!==null)G.alive=hist.length;
     if(sol===null){
-      G.dead=true;G.deadHidden=false;G.deadMsg=anyUsefulMove(G.tubes,G.caps)?'Ходы есть, но решить уже нельзя':'Ходов не осталось';hud();
+      G.dead=true;G.deadHidden=false;G.deadMsg=anyUsefulMove(G.tubes,G.caps,G.need)?'Ходы есть, но решить уже нельзя':'Ходов не осталось';hud();
       Snd.dead();buzz(150);
     }
   },30);
@@ -1293,7 +1390,7 @@ function onAdd(){
   if(G.won)return;
   if(G.extra>=CONFIG.MAX_EXTRA_TUBES){toast('Лимит дополнительных пробирок исчерпан');return;}
   flush();hist.push(snap());
-  G.tubes.push([]);G.caps.push(Math.max(...G.caps));G.rev.push([]);G.extra++;G.dead=false;
+  G.tubes.push([]);G.caps.push(Math.max(...G.caps));G.rev.push([]);if(G.need)G.need.push(0);G.extra++;G.dead=false;
   const xc=extraCost();G.stats.extra++;penalty(xc);
   layout();rebuildVis();hud();persist();G.deadDirty=true;kick();
 }
@@ -1302,7 +1399,7 @@ function onHint(){
   setSel(-1);clearHint();
   toast('Думаю…',900);
   setTimeout(()=>{
-    const sol=solve(G.tubes,G.caps,CONFIG.HINT_NODES);
+    const sol=solve(G.tubes,G.caps,CONFIG.HINT_NODES,G.need);
     if(sol&&sol.length){
       hintPair=[sol[0][0],sol[0][1]];G.stats.hint++;penalty(CONFIG.COST.hint);hud();kick();
       toast('Из жёлтой в зелёную. До конца примерно '+sol.length+' ходов.',4200);
@@ -1324,6 +1421,7 @@ async function startLevel(L,d){
   genLevel(L+1,d).then(()=>genLevel(L+2,d));
 }
 async function startCustom(p,seed){
+  p=Object.assign({},p);if(p.multi)p.copies=copiesFor(Math.min(p.colors,8),14);if(p.locks)p.colors=Math.min(p.colors,10);
   if(seed===null||seed===undefined||seed==='')seed=Math.floor(Math.random()*1e6);
   loadingT=setTimeout(()=>toast('Готовим уровень…',20000),300);
   const lv=await genAsync('c:'+JSON.stringify(p)+seed,p,Number(seed)||1);
@@ -1353,6 +1451,8 @@ function openMenu(tab){
     h+=rng('cC','Цветов',2,14,c.colors)+rng('cE','Пустых пробирок',1,4,c.empties)+rng('cK','Высота пробирки',3,8,c.cap)+
       '<label class="chk"><input type="checkbox" id="cM"'+(c.mixed?' checked':'')+'>Пробирки разной высоты</label>'+
       '<label class="chk"><input type="checkbox" id="cH"'+(c.hidden?' checked':'')+'>Скрытые цвета: видна только верхняя капля</label>'+
+      '<label class="chk"><input type="checkbox" id="cMu"'+(c.multi?' checked':'')+'>Цвет занимает несколько пробирок</label>'+
+      '<label class="chk"><input type="checkbox" id="cL"'+(c.locks?' checked':'')+'>Закрытые пробирки: откроются, когда соберёте нужное число</label>'+
       '<label class="chk"><input type="checkbox" id="cP"'+(c.partial?' checked':'')+'>Без пустых пробирок: все частично залиты</label>'+
       '<div class="jump" style="margin-top:14px"><input type="text" id="cS" placeholder="Зерно, например 42 (пусто: случайное)"><button class="btn" id="cGo">Создать</button></div>'+
       '<div class="note">С одной пустой пробиркой уровни самые жёсткие. При очень больших настройках создание может занять несколько секунд. В режиме «без пустых» ползунок «Пустых пробирок» задаёт число лишних пробирок.</div>';
@@ -1381,13 +1481,13 @@ function openMenu(tab){
   if(tab==='custom'){
     ['cC','cE','cK'].forEach(id=>q('#'+id).oninput=()=>q('#'+id+'V').textContent=q('#'+id).value);
     q('#cGo').onclick=()=>{
-      const p={colors:+q('#cC').value,empties:+q('#cE').value,cap:+q('#cK').value,mixed:q('#cM').checked,hidden:q('#cH').checked,partial:q('#cP').checked,extraTubes:Math.min(+q('#cE').value,3)};
+      const p={colors:+q('#cC').value,empties:+q('#cE').value,cap:+q('#cK').value,mixed:q('#cM').checked,hidden:q('#cH').checked,partial:q('#cP').checked,multi:q('#cMu').checked,locks:q('#cL').checked?Math.min(3,Math.max(1,Math.floor(+q('#cC').value/4))):0,extraTubes:Math.min(+q('#cE').value,3)};
       SAVE.custom=p;store.save(SAVE);closeModal();startCustom(p,q('#cS').value.trim());
     };
   }
   if(tab==='settings'){
     q('#sSym').onchange=e=>{S.symbols=e.target.checked;store.save(SAVE);kick();};
-    q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps)){G.dead=false;hud();}};
+    q('#sDead').onchange=e=>{S.deadCheck=e.target.checked;store.save(SAVE);if(S.deadCheck){G.deadDirty=true;kick();}else if(G.dead&&anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=false;hud();}};
     q('#sSport').onchange=e=>{S.sport=e.target.checked;store.save(SAVE);hud();};
     q('#sSound').onchange=e=>{S.sound=e.target.checked;store.save(SAVE);if(S.sound)Snd.tick();};
     q('#sHaptic').onchange=e=>{S.haptic=e.target.checked;store.save(SAVE);buzz(30);};
@@ -1473,9 +1573,9 @@ function boot(){
   const sg=SAVE.game;
   if(sg&&sg.meta&&sg.state){
     try{
-      G={meta:sg.meta,won:false,dead:false,stats:Object.assign(newStats(),sg.stats||{}),par:sg.par||0,intro:RM?9:0,time:sg.time||0};
+      G={meta:sg.meta,won:false,dead:false,stats:Object.assign(newStats(),sg.stats||{}),par:sg.par||0,intro:RM?9:0,time:sg.time||0,need:sg.need||null};
       restore(sg.state);G.startSnap=sg.start;hist=sg.hist||[];
-      computeTotals();sel=-1;jobs=[];G.alive=0;
+      computeTotals();refreshLocks();sel=-1;jobs=[];G.alive=0;
       applyTheme(themeIndex(G.meta.kind==='level'?G.meta.level:1));
       layout();rebuildVis();hud();G.deadDirty=true;kick();
       toast('Продолжаем прошлую партию. «Заново» начнёт уровень сначала.',3600);if(!S.deadAsked)setTimeout(askDead,1200);return;
