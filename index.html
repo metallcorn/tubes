@@ -303,9 +303,10 @@ function comboMods(kind,c,E){
   else if(kind===2&&E>=25){if(c%4===1)r.push('locks');else if(c%4===3)r.push('hidden');}
   else if(kind===1&&E>=20){if(c%2===1)r.push('hidden');if(E>=30&&c%4===3)r.push('mixed');}
   else if(kind===5&&E>=25&&c%2===1)r.push('hidden');
-  if(kind===0&&E>=15&&c%3===1)r.push('steam');
-  if(kind===2&&E>=25&&c%4===2)r.push('steam');
-  if(kind===4&&E>=30&&c%2===1)r.push('steam');
+  if(kind===0&&E>=12&&c%2===1)r.push('steam');
+  if(kind===2&&E>=20&&c%2===0)r.push('steam');
+  if(kind===4&&E>=25)r.push('steam');
+  if(kind===3&&E>=30&&c%4===2)r.push('steam');
   return r;
 }
 function applyMod(p,mod,E,ct){
@@ -717,6 +718,7 @@ const Snd=(()=>{
     pour(d){if(init())noise(d,.1,420,1250)},
     done(k){if(init()){const b=[784,880,988,1175][(k||0)%4];tone(b,0,.4,'triangle',.06);tone(b*1.5,.07,.5,'sine',.035);}},
     win(){if(init())[523,659,784,1047,1319,1568].forEach((f,i)=>tone(f,i*.1,.7,'triangle',.06))},
+    hiss(){if(init()){noise(.7,.07,2600,5200);tone(520,0,.5,'sine',.025,880);}},
     dead(){if(init()){tone(190,0,.28,'sine',.09,95);tone(150,.2,.4,'sine',.09,70);}}
   };
 })();
@@ -958,6 +960,10 @@ function burst(x,y,color,n,speed){
   if(RM)n=Math.ceil(n/4);
   for(let k=0;k<n;k++){const a=Math.random()*6.283,v=speed*(.35+Math.random()*.9);parts.push({k:'s',x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-50,life:.55+Math.random()*.55,t:0,c:color,r:1.6+Math.random()*2.6});}
 }
+function steamPuff(x,y,w){
+  const n=RM?3:11;
+  for(let k=0;k<n;k++)parts.push({k:'v',x:x+(Math.random()-.5)*w,y:y+(Math.random()-.5)*10,vx:(Math.random()-.5)*26,vy:-(70+Math.random()*110),life:.9+Math.random()*.7,t:0,c:'#ffffff',r:7+Math.random()*9,gr:1.6+Math.random()*1.2,delay:k*.045});
+}
 function confetti(){
   const n=RM?20:130;
   for(let k=0;k<n;k++){
@@ -971,6 +977,7 @@ function updateParts(dt){
     if(p.t>=p.life){parts.splice(i,1);continue;}
     if(p.k==='c'){p.vy+=620*dt;p.vx*=Math.exp(-1.4*dt);p.vy*=Math.exp(-.9*dt);p.rot+=p.vr*dt;}
     else if(p.k==='d'){p.vy+=900*dt;}
+    else if(p.k==='v'){if(p.delay>0){p.delay-=dt;p.t-=dt;continue;}p.vy*=Math.exp(-.7*dt);p.vx+=Math.sin(p.t*5+p.x)*30*dt;}
     else{p.vy+=260*dt;p.vx*=Math.exp(-2*dt);}
     p.x+=p.vx*dt;p.y+=p.vy*dt;
   }
@@ -978,9 +985,11 @@ function updateParts(dt){
 function drawParts(){
   fx.setTransform(DPR,0,0,DPR,0,0);fx.clearRect(0,0,innerWidth,innerHeight);
   for(const p of parts){
-    const u=p.t/p.life,a=p.k==='c'?(u>.7?(1-u)/.3:1):1-u;
+    if(p.k==='v'&&p.delay>0)continue;
+    const u=p.t/p.life,a=p.k==='c'?(u>.7?(1-u)/.3:1):p.k==='v'?.5*(1-u)*Math.min(1,u*8):1-u;
     fx.globalAlpha=Math.max(0,a);fx.fillStyle=p.c;
     if(p.k==='c'){const cr=Math.cos(p.rot),sr=Math.sin(p.rot),sy=Math.cos(p.t*7+p.rot);fx.setTransform(DPR*cr,DPR*sr,-DPR*sr*sy,DPR*cr*sy,DPR*p.x,DPR*p.y);fx.fillRect(-p.w/2,-p.h/2,p.w,p.h);fx.setTransform(DPR,0,0,DPR,0,0);}
+    else if(p.k==='v'){const r=p.r*(1+u*p.gr),g=fx.createRadialGradient(p.x,p.y,0,p.x,p.y,r);g.addColorStop(0,'rgba(255,255,255,.95)');g.addColorStop(1,'rgba(235,242,252,0)');fx.fillStyle=g;fx.beginPath();fx.arc(p.x,p.y,r,0,6.283);fx.fill();}
     else{fx.beginPath();fx.arc(p.x,p.y,p.r*(p.k==='s'?(1-u*.5):1),0,6.283);fx.fill();if(p.k==='s'){fx.fillStyle='#fff';fx.globalAlpha=Math.max(0,a)*.8;fx.beginPath();fx.arc(p.x,p.y,p.r*.4,0,6.283);fx.fill();}}
   }
   fx.globalAlpha=1;
@@ -1206,6 +1215,36 @@ function drawTube(i,px,py,phi,now,alpha){
   }
   ctx.restore();
 }
+// Пар: прозрачный слой с закрученными клубами; крутятся внутри слоя, как запертый ветер
+function drawSteam(cx,high,low,wi,s,now,t,al){
+  const h=low-high;if(h<2)return;
+  ctx.save();
+  ctx.beginPath();ctx.rect(cx-wi/2-2,high,wi+4,h+.5);ctx.clip();
+  const mid=(high+low)/2,tt=now*.001,m=Math.min(h,wi*.95);
+  // прозрачная голубоватая дымка — стекло остаётся видно
+  let g=ctx.createLinearGradient(cx-wi/2,0,cx+wi/2,0);
+  g.addColorStop(0,'rgba(215,228,250,'+.1*al+')');g.addColorStop(.5,'rgba(255,255,255,'+.2*al+')');g.addColorStop(1,'rgba(205,220,248,'+.12*al+')');
+  ctx.fillStyle=g;ctx.fillRect(cx-wi/2-2,high,wi+4,h+.5);
+  ctx.lineCap='round';ctx.lineJoin='round';
+  // два встречных вихря: хвост тоньше и прозрачнее
+  for(let k=0;k<2;k++){
+    const ph=tt*(1.35+k*.4)+k*2.6+t.ph,dir=k?-1:1,ccx=cx+Math.sin(ph*.4+k*2)*wi*.12,ccy=mid+Math.cos(ph*.35+k)*h*.08,R=m*(k?.34:.44),N=26;
+    let px0=0,py0=0;
+    for(let n=0;n<=N;n++){
+      const f=n/N,r=R*(.12+f*.88),ang=dir*(f*5.2+ph*2.2),x=ccx+Math.cos(ang)*r,y=ccy+Math.sin(ang)*r*.85;
+      if(n){ctx.beginPath();ctx.moveTo(px0,py0);ctx.lineTo(x,y);ctx.strokeStyle='rgba(255,255,255,'+(.9*(1-f*.8))*al+')';ctx.lineWidth=(3.4-f*2.2)*(s/40);ctx.stroke();}
+      px0=x;py0=y;
+    }
+  }
+  // пузырьки, которые уносит ветер по кругу
+  for(let k=0;k<8;k++){
+    const sp=.5+(k%4)*.22,ph=tt*sp*(k%2?-1:1)+k*2.1+t.ph,orb=m*(.18+(k%3)*.13),x=cx+Math.cos(ph)*orb*1.05,y=mid+Math.sin(ph*1.2)*orb*.95,r=(1.3+(k%3)*.9)*(s/40);
+    ctx.beginPath();ctx.arc(x,y,r,0,6.283);ctx.fillStyle='rgba(255,255,255,'+.18*al+')';ctx.fill();
+    ctx.strokeStyle='rgba(255,255,255,'+.85*al+')';ctx.lineWidth=1;ctx.stroke();
+    ctx.beginPath();ctx.arc(x-r*.3,y-r*.3,r*.28,0,6.283);ctx.fillStyle='rgba(255,255,255,'+.9*al+')';ctx.fill();
+  }
+  ctx.restore();
+}
 function drawBands(units,px,py,phi,cap,t,now,ho){
   const s=LI.s,wi=LI.wi,c=Math.cos(phi),sn=Math.sin(phi),dark=TH.dark;
   const upright=Math.abs(phi)<1e-4;
@@ -1224,9 +1263,9 @@ function drawBands(units,px,py,phi,cap,t,now,ho){
   for(let k=0;k<units.length;k++){
     const u=units[k];cum+=u.v;
     const high=upright?bottomY-cum*s:levelY(poly,cum*s*wi,minY,maxY);
+    if(u.c===STEAM&&!u.hid){drawSteam(upright?px:mid[0],high,low,wi,s,now,t,Math.min(1,u.v));low=high;continue;}
     const g=ctx.createLinearGradient(gx0,0,gx1,0);
     if(u.hid){g.addColorStop(0,dark?'#5b6696':'#8e97b8');g.addColorStop(.5,dark?'#4a5483':'#7a84a8');g.addColorStop(1,dark?'#343b68':'#626b90');}
-    else if(u.c===STEAM){const a=.55*Math.min(1,u.v);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(.5,'rgba(226,236,250,'+a*.8+')');g.addColorStop(1,'rgba(190,205,230,'+a+')');}
     else{g.addColorStop(0,PHI[u.c]);g.addColorStop(.42,PALETTE[u.c]);g.addColorStop(1,PLO[u.c]);}
     ctx.fillStyle=g;
     if(k===top){
@@ -1252,9 +1291,7 @@ function drawBands(units,px,py,phi,cap,t,now,ho){
     if(upright&&(low-high)>s*.45){
       const cy=(high+low)/2+1;
       if(u.hid){ctx.font='600 '+(s*.62)+'px Cormorant Garamond,Georgia,serif';ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText('?',px,cy);}
-      else if(u.c===STEAM){ctx.save();ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=2;ctx.lineCap='round';
-        for(let w=-1;w<=1;w++){const x0w=px+w*wi*.26,ph=now*.003+w*1.7+t.ph;ctx.beginPath();for(let q=0;q<=6;q++){const yy=cy+s*.3-q*s*.1,xx=x0w+Math.sin(ph+q*.9)*s*.07;if(q===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);}ctx.stroke();}
-        ctx.restore();}
+
       else if(S.symbols&&u.c!==STEAM){ctx.font='800 '+(s*.46)+'px Manrope,system-ui,sans-serif';ctx.fillStyle=(u.c===2||u.c===3||u.c===10||u.c===5||u.c===6)?'rgba(0,0,0,.5)':'rgba(255,255,255,.92)';ctx.fillText(SYM[u.c],px,cy);}
     }
     low=high;
@@ -1349,8 +1386,10 @@ function update(dt,now){
   let evAct=false;
   for(let i=0;i<vis.length;i++){const u=vis[i];if(!u||!u.length||!u[u.length-1].evap)continue;
     if(jobs.some(j=>j.i===i||j.j===i)){evAct=true;continue;}
-    const e=u[u.length-1];e.v-=dt*1.25;evAct=true;T[i]&&(T[i].slosh=Math.max(T[i].slosh,.25));
-    if(e.v<=0){u.pop();if(T[i])burst(T[i].cx+OFFX,T[i].top+OFFY+T[i].ho*.35,'#ffffff',5,70);}}
+    const e=u[u.length-1];evAct=true;
+    if(!e.puffed){e.puffed=true;const ti=T[i];if(ti){steamPuff(ti.cx+OFFX,ti.top+OFFY+ti.ho*.2,LI.wi*.7);Snd.hiss();buzz(12);}}
+    e.v-=dt*.95;
+    if(e.v<=0)u.pop();}
   if(!G){sceneAct=false;return false;}
   let act=false;
   if(G.intro<3){G.intro+=dt;act=true;}
@@ -1664,7 +1703,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 06.12 02:15 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 06.12 09:58 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
