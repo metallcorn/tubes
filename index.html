@@ -251,6 +251,8 @@ input[type=range]{accent-color:var(--acc)}
 <script id="logic" type="text/plain">
 
 var SOLVER_NODES=60000;
+var STEAM=99;   // «пар»: занимает место между цветами, испаряется, когда оказывается сверху
+function evapTop(t){var n=0;while(t.length&&t[t.length-1]===STEAM){t.pop();n++;}return n;}
 var PALETTE=['#e5484d','#f7931e','#f5d547','#a6d854','#2fa66a','#1fc8b4','#5bc0f8','#3b6fe0','#8a5cd6','#d9479e','#f5a8c4','#a0663e','#8c98a6','#8a1f47'];
 var SYM=['●','▲','■','◆','★','♥','✚','☾','☀','✿','♣','♠','⬢','✖'];
 var LIGHT_TEXT=[0,4,7,8,9,11];
@@ -301,6 +303,9 @@ function comboMods(kind,c,E){
   else if(kind===2&&E>=25){if(c%4===1)r.push('locks');else if(c%4===3)r.push('hidden');}
   else if(kind===1&&E>=20){if(c%2===1)r.push('hidden');if(E>=30&&c%4===3)r.push('mixed');}
   else if(kind===5&&E>=25&&c%2===1)r.push('hidden');
+  if(kind===0&&E>=15&&c%3===1)r.push('steam');
+  if(kind===2&&E>=25&&c%4===2)r.push('steam');
+  if(kind===4&&E>=30&&c%2===1)r.push('steam');
   return r;
 }
 function applyMod(p,mod,E,ct){
@@ -308,6 +313,7 @@ function applyMod(p,mod,E,ct){
   else if(mod==='mixed'&&!p.multi&&!p.partial&&!p.mixed){p.mixed=true;p.cap=E>=30?5:4;p.tall=false;p.colors=Math.min(p.colors,10);}
   else if(mod==='tight'&&!p.locks&&!p.partial&&!p.multi){p.empties=1;p.colors=Math.min(p.colors,ct);}
   else if(mod==='tall'&&!p.mixed&&!p.partial&&p.cap<5){p.cap=E>=50?6:5;p.tall=true;p.colors=Math.min(p.colors,p.cap===6?8:9);}
+  else if(mod==='steam'&&!p.multi&&!p.partial&&!p.locks&&p.empties!==1){p.steam=E>=45?2:1;}
   else if(mod==='locks'&&p.empties!==1&&!p.partial){p.locks=E>=40?3:E>=18?2:1;p.colors=Math.min(p.colors,9);}
 }
 
@@ -321,7 +327,7 @@ function canPour(tubes,caps,i,j,lk){
   var run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
   return Math.min(run,caps[j]-b.length);
 }
-function colourTotals(tubes){var t={};for(var i=0;i<tubes.length;i++)for(var k=0;k<tubes[i].length;k++){var c=tubes[i][k];t[c]=(t[c]||0)+1;}return t;}
+function colourTotals(tubes){var t={};for(var i=0;i<tubes.length;i++)for(var k=0;k<tubes[i].length;k++){var c=tubes[i][k];if(c===STEAM)continue;t[c]=(t[c]||0)+1;}return t;}
 function isDoneTube(t,cap,tot){
   if(!t.length)return false;var c=t[0];
   for(var q=1;q<t.length;q++)if(t[q]!==c)return false;
@@ -371,9 +377,9 @@ function anyUsefulMove(tubes,caps,need){
 // Солвер (взвешенный A*). [[i,j],...] — решение; null — решения НЕТ (доказано); undefined — не уложился в лимит
 function solve(tubes,caps,maxNodes,need){
   var n=tubes.length;
-  var ncol=0,sc={};tubes.forEach(function(t){t.forEach(function(c){if(!sc[c]){sc[c]=1;ncol++;}})});
+  var ncol=0,sc={};tubes=tubes.map(function(t){var x=t.slice();evapTop(x);return x;});tubes.forEach(function(t){t.forEach(function(c){if(c!==STEAM&&!sc[c]){sc[c]=1;ncol++;}})});
   var tot=colourTotals(tubes),mc=Math.max.apply(null,caps),minTubes=0;for(var cc in tot)minTubes+=Math.ceil(tot[cc]/mc);
-  function heur(s){var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(k===0||t[k]!==t[k-1])b++;}return b-minTubes;}
+  function heur(s){var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(t[k]!==STEAM&&(k===0||t[k]!==t[k-1]))b++;}return b-minTubes;}
   function key(s){var p=new Array(n);for(var i=0;i<n;i++)p[i]=s[i].join('.')+'/'+caps[i]+(need?'/'+need[i]:'');p.sort();return p.join('|');}
   var heap=[];
   function push(f,node){heap.push({f:f,node:node});var i=heap.length-1;while(i>0){var p=(i-1)>>1;if(heap[p].f<=heap[i].f)break;var x=heap[p];heap[p]=heap[i];heap[i]=x;i=p;}}
@@ -401,7 +407,7 @@ function solve(tubes,caps,maxNodes,need){
         if(b.length===0){if((uniform&&caps[j]===caps[i])||emptyCaps[caps[j]])continue;emptyCaps[caps[j]]=1;}
         else if(b[b.length-1]!==top)continue;
         var amt=Math.min(run,caps[j]-b.length);
-        var ns=s.slice();ns[i]=a.slice(0,a.length-amt);ns[j]=b.concat(a.slice(a.length-amt));
+        var ns=s.slice();ns[i]=a.slice(0,a.length-amt);evapTop(ns[i]);ns[j]=b.concat(a.slice(a.length-amt));
         var k=key(ns),g=cur.g+1;
         var pg=seen.get(k);if(pg!==undefined&&pg<=g)continue;
         seen.set(k,g);
@@ -483,7 +489,7 @@ function succList(tubes,caps,need){
       var am=canPour(tubes,caps,i,j,lk);if(!am)continue;
       if(!tubes[j].length&&uniform&&caps[j]===caps[i])continue;
       var t=tubes.map(function(x){return x.slice()});
-      var mv=t[i].splice(t[i].length-am,am);for(var q=0;q<mv.length;q++)t[j].push(mv[q]);
+      var mv=t[i].splice(t[i].length-am,am);for(var q=0;q<mv.length;q++)t[j].push(mv[q]);evapTop(t[i]);
       out.push(t);
     }
   }
@@ -583,7 +589,28 @@ function makeLocked(p,seed){
   var need2=sc.tubes.map(function(){return 0;});
   return {tubes:sc.tubes,caps:sc.caps,need:need2,solLen:0,verified:true,rob:0};
 }
-function makeLevel(p,seed){return p.locks?makeLocked(p,seed):p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
+// Уровни с паром: обычная раскладка + 1–2 слоя пара между цветами (трубка с паром на 1 выше)
+function makeSteam(p,seed){
+  var best=null,cands=0;
+  for(var a=0;a<120&&cands<6;a++){
+    var rnd=mulberry32((Math.imul(seed,2654435761)+a*40503)>>>0);
+    var lay=randomLayout(p,rnd,p.empties);
+    if(hasDoneTube(lay))continue;
+    var idx=[];for(var i=0;i<lay.tubes.length;i++)if(lay.tubes[i].length>=3)idx.push(i);
+    shuffle(idx,rnd);
+    var n=Math.min(p.steam,idx.length);
+    for(var q=0;q<n;q++){var ti=idx[q],tb=lay.tubes[ti];tb.splice(1+Math.floor(rnd()*(tb.length-1)),0,STEAM);lay.caps[ti]++;}
+    var sol=solve(lay.tubes,lay.caps,SOLVER_NODES);
+    if(sol&&sol.length>=p.colors+3){
+      cands++;
+      var rb=robustScore(lay,seed+a),r={tubes:lay.tubes,caps:lay.caps,solLen:sol.length,verified:true,rob:rb};
+      if(rb>=0.6)return r;
+      if(!best||rb>best.rob)best=r;
+    }
+  }
+  return best||makeLoose(p,seed);
+}
+function makeLevel(p,seed){return p.steam&&!p.locks&&!p.partial&&!p.multi&&p.empties!==1?makeSteam(p,seed):p.locks?makeLocked(p,seed):p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
 
 </script>
 
@@ -783,6 +810,7 @@ const TIC={
  full:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M7 11h10M7 16h10"/></svg>',
  one:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5" stroke-dasharray="2.5 2.5"/></svg>',
  tall:'<svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg>',
+ steam:'<svg viewBox="0 0 24 24"><path d="M8 20c-2-2 2-3 0-5s2-3 0-5M13 20c-2-2 2-3 0-5s2-3 0-5M18 20c-2-2 2-3 0-5s2-3 0-5"/></svg>',
  seed:'<svg viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17"/></svg>'};
 let tiT=0;
 function hud(){
@@ -799,6 +827,7 @@ function hud(){
   if(m.p.partial)ic('full','Без пустых пробирок','Свободных пробирок в начале нет.');
   else if(m.p.empties===1)ic('one','Одна пустая','Только одна свободная пробирка.');
   if(m.p.tall)ic('tall','Высокие пробирки','В пробирку помещается больше слоёв.');
+  if(m.p.steam)ic('steam','Пар','Пар лежит между цветами, занимает место и разделяет слои. Как только над ним ничего нет, он испаряется.');
   if(m.kind==='custom')ic('seed','Зерно '+m.seed,'По этому числу уровень воспроизводится один в один.');
   if(G.dead)tags.length=0,tags.push('<span class="pill bad">Тупик: '+(G.deadMsg==='Ходов не осталось'?'ходов не осталось':'решить уже нельзя')+'</span>');
   $('tTags').innerHTML=tags.join('');
@@ -959,8 +988,9 @@ function drawParts(){
 
 /* ---------- очередь переливаний ---------- */
 const SPF=()=>SPEEDS[S.speed][1];
-function enqueue(i,j,amt,color){
+function enqueue(i,j,amt,color,ev){
   const job={i,j,amt,color,active:false,phase:0,t:0,postSrc:postUnits(i),postDst:postUnits(j)};
+  for(let q=0;q<(ev||0);q++)job.postSrc.push({c:STEAM,hid:false,v:1,evap:1});
   if(SPF()===0){vis[i]=job.postSrc;vis[j]=job.postDst;T[i].slosh=T[j].slosh=.7;}
   else jobs.push(job);
   kick();
@@ -1028,7 +1058,7 @@ function isVisDone(i){
 }
 function avgColor(units){
   let r=0,g=0,b=0,w=0;
-  for(const u of units){if(u.hid)continue;const c=PRGB[u.c];r+=c[0]*u.v;g+=c[1]*u.v;b+=c[2]*u.v;w+=u.v;}
+  for(const u of units){if(u.hid||u.c===STEAM)continue;const c=PRGB[u.c];r+=c[0]*u.v;g+=c[1]*u.v;b+=c[2]*u.v;w+=u.v;}
   return w?[r/w,g/w,b/w]:null;
 }
 function drawTable(a){
@@ -1196,6 +1226,7 @@ function drawBands(units,px,py,phi,cap,t,now,ho){
     const high=upright?bottomY-cum*s:levelY(poly,cum*s*wi,minY,maxY);
     const g=ctx.createLinearGradient(gx0,0,gx1,0);
     if(u.hid){g.addColorStop(0,dark?'#5b6696':'#8e97b8');g.addColorStop(.5,dark?'#4a5483':'#7a84a8');g.addColorStop(1,dark?'#343b68':'#626b90');}
+    else if(u.c===STEAM){const a=.55*Math.min(1,u.v);g.addColorStop(0,'rgba(255,255,255,'+a+')');g.addColorStop(.5,'rgba(226,236,250,'+a*.8+')');g.addColorStop(1,'rgba(190,205,230,'+a+')');}
     else{g.addColorStop(0,PHI[u.c]);g.addColorStop(.42,PALETTE[u.c]);g.addColorStop(1,PLO[u.c]);}
     ctx.fillStyle=g;
     if(k===top){
@@ -1221,7 +1252,10 @@ function drawBands(units,px,py,phi,cap,t,now,ho){
     if(upright&&(low-high)>s*.45){
       const cy=(high+low)/2+1;
       if(u.hid){ctx.font='600 '+(s*.62)+'px Cormorant Garamond,Georgia,serif';ctx.fillStyle='rgba(255,255,255,.7)';ctx.fillText('?',px,cy);}
-      else if(S.symbols){ctx.font='800 '+(s*.46)+'px Manrope,system-ui,sans-serif';ctx.fillStyle=(u.c===2||u.c===3||u.c===10||u.c===5||u.c===6)?'rgba(0,0,0,.5)':'rgba(255,255,255,.92)';ctx.fillText(SYM[u.c],px,cy);}
+      else if(u.c===STEAM){ctx.save();ctx.strokeStyle='rgba(255,255,255,.75)';ctx.lineWidth=2;ctx.lineCap='round';
+        for(let w=-1;w<=1;w++){const x0w=px+w*wi*.26,ph=now*.003+w*1.7+t.ph;ctx.beginPath();for(let q=0;q<=6;q++){const yy=cy+s*.3-q*s*.1,xx=x0w+Math.sin(ph+q*.9)*s*.07;if(q===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy);}ctx.stroke();}
+        ctx.restore();}
+      else if(S.symbols&&u.c!==STEAM){ctx.font='800 '+(s*.46)+'px Manrope,system-ui,sans-serif';ctx.fillStyle=(u.c===2||u.c===3||u.c===10||u.c===5||u.c===6)?'rgba(0,0,0,.5)':'rgba(255,255,255,.92)';ctx.fillText(SYM[u.c],px,cy);}
     }
     low=high;
   }
@@ -1312,6 +1346,11 @@ function syncDone(){
 }
 function update(dt,now){
   partsOn=false;
+  let evAct=false;
+  for(let i=0;i<vis.length;i++){const u=vis[i];if(!u||!u.length||!u[u.length-1].evap)continue;
+    if(jobs.some(j=>j.i===i||j.j===i)){evAct=true;continue;}
+    const e=u[u.length-1];e.v-=dt*1.25;evAct=true;T[i]&&(T[i].slosh=Math.max(T[i].slosh,.25));
+    if(e.v<=0){u.pop();if(T[i])burst(T[i].cx+OFFX,T[i].top+OFFY+T[i].ho*.35,'#ffffff',5,70);}}
   if(!G){sceneAct=false;return false;}
   let act=false;
   if(G.intro<3){G.intro+=dt;act=true;}
@@ -1335,6 +1374,7 @@ function update(dt,now){
   if(jobs.length)act=true;
   syncDone();
   if(hintPair)act=true;
+  if(evAct)act=true;
   let pa=false;if(parts.length){updateParts(dt);pa=true;partsOn=true;}
   if(G.winPending){
     act=true;
@@ -1402,13 +1442,15 @@ function applyMove(i,j,amt){
   b.push(...moved);
   for(let k=0;k<amt;k++)G.rev[j].push(true);
   G.moves++;
+  let ev=0;while(a.length&&a[a.length-1]===STEAM){a.pop();G.rev[i].pop();ev++;}
+  G.evap=ev;
   normalize();
 }
 function move(i,j,amt){
   hist.push(snap());
   const color=G.tubes[i][G.tubes[i].length-1];
   applyMove(i,j,amt);
-  enqueue(i,j,amt,color);
+  enqueue(i,j,amt,color,G.evap||0);
   hud();
   if(G.dead){G.dead=false;hud();}
   if(isSolved(G.tubes,G.caps,G.totals)){G.won=true;G.winPending=true;winStats();persist();kick();return;}
@@ -1530,7 +1572,7 @@ function onAdd(){
   if(G.won)return;
   if(G.extra>=CONFIG.MAX_EXTRA_TUBES){toast('Лимит дополнительных пробирок исчерпан');return;}
   flush();hist.push(snap());
-  G.tubes.push([]);G.caps.push(Math.max(...G.caps));G.rev.push([]);if(G.need)G.need.push(0);G.extra++;G.dead=false;
+  G.tubes.push([]);G.caps.push(Math.max(...G.caps)-(G.meta.p&&G.meta.p.steam?1:0));G.rev.push([]);if(G.need)G.need.push(0);G.extra++;G.dead=false;
   const xc=extraCost();G.stats.extra++;penalty(xc);
   layout();rebuildVis();hud();persist();G.deadDirty=true;kick();
 }
@@ -1622,7 +1664,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 06.12 01:51 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 06.12 02:15 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
