@@ -182,6 +182,12 @@ input[type=range]{accent-color:var(--acc)}
 .st path{fill:var(--panel2);stroke:var(--mut);stroke-width:1.2;stroke-linejoin:round;transition:fill .3s,stroke .3s}
 .st.on{animation:starin .6s cubic-bezier(.2,1.4,.4,1) both}
 .st.on path{fill:#f6b73c;stroke:#c98a14}
+.stars.gold .st.on path{fill:url(#goldg);stroke:#b57a0a;filter:drop-shadow(0 0 7px rgba(255,200,60,.9))}
+.stars.gold .st.on{animation:starin .6s cubic-bezier(.2,1.4,.4,1) both,glint 2.2s ease-in-out 1.2s infinite}
+@keyframes glint{50%{filter:brightness(1.25)}}
+.wtitle.gold{background:linear-gradient(90deg,#c98a14,#ffd75e,#c98a14);-webkit-background-clip:text;background-clip:text;color:transparent}
+.lv.perf{background:linear-gradient(160deg,#fff4cc,#ffd978);border-color:#e0a93a;color:#5b3a00}.lv.perf small{color:#9a6200}
+html.dark .lv.perf{background:linear-gradient(160deg,#5a4510,#8a6a1c);color:#fff3cf}
 @keyframes starin{0%{transform:scale(.3) rotate(-30deg);opacity:0}100%{transform:scale(1) rotate(0);opacity:1}}
 .wtitle{font-family:var(--serif);font-weight:600;font-size:40px;line-height:1.05;letter-spacing:-.3px}
 .wsub{color:var(--mut);font-weight:600;margin-top:4px}
@@ -244,6 +250,7 @@ input[type=range]{accent-color:var(--acc)}
   </div>
 </div>
 <div id="toast"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="goldg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1a8"/><stop offset=".5" stop-color="#ffc83a"/><stop offset="1" stop-color="#d98d0f"/></linearGradient></defs></svg>
 <div id="menu" class="hidden"></div>
 <div id="modal" class="hidden"></div>
 
@@ -638,7 +645,7 @@ const CONFIG = {
   PAR_SLACK: 1.25,
   SPORT: {graceSecPerMove:10, minGrace:45, secPerPoint:6, maxLoss:250}, // спортивный режим: бесплатное время = 10 с на ход эталона (не меньше 45 с), дальше −1 очко за 6 с, не более −250
   IDLE_MS: 60000,            // через сколько мс бездействия лампочка начинает мигать (0 = выключить)
-  STARS: [850, 600]          // порог очков для 3 и 2 звёзд
+  STARS: [960, 800]          // порог очков для 3 и 2 звёзд
 };
 
 const LOGIC_SRC=document.getElementById('logic').textContent;
@@ -774,6 +781,13 @@ function genLevel(L,d){const off=DIFFS[d][1];return genAsync(d+':'+L,levelParams
 function computeTotals(){G.totals={};for(const t of G.tubes)for(const c of t)G.totals[c]=(G.totals[c]||0)+1;}
 function isDoneLogical(i){return isDoneTube(G.tubes[i],G.caps[i],G.totals);}
 function refreshLocks(){G.lk=G.need?lockFlags(G.tubes,G.caps,G.need,G.totals):null;}
+// Сколько слоёв реально переливается: на уровнях со скрытыми цветами — только открытые подряд идущие сверху
+function pourN(i,j){
+  const n=canPour(G.tubes,G.caps,i,j,G.lk);if(!n)return 0;
+  const a=G.tubes[i],r=G.rev[i],top=a[a.length-1];let v=0;
+  while(v<a.length&&a[a.length-1-v]===top&&r[a.length-1-v])v++;
+  return Math.max(1,Math.min(n,v));
+}
 function normalize(){for(let i=0;i<G.tubes.length;i++){const r=G.rev[i],n=r.length;if(n)r[n-1]=true;if(isDoneLogical(i))r.fill(true);}}
 function rebuildVis(){
   vis=G.tubes.map((t,i)=>t.map((c,k)=>({c,hid:!G.rev[i][k],v:1})));
@@ -782,7 +796,7 @@ function rebuildVis(){
 function postUnits(i){return G.tubes[i].map((c,k)=>({c,hid:!G.rev[i][k],v:1}));}
 
 function initGame(base,meta){
-  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:base.solLen||0,intro:RM?9:0,time:0,need:base.need?base.need.slice():null};
+  G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:(base.solLen||0)+((meta.p&&meta.p.hidden)?base.tubes.reduce((a,t)=>a+t.reduce((b,c,k)=>b+(k+1<t.length-1&&c===t[k+1]&&c!==STEAM?1:0),0),0):0),intro:RM?9:0,time:0,need:base.need?base.need.slice():null};
   G.rev=G.tubes.map(t=>t.map((_,k)=>!meta.p.hidden||k===t.length-1));
   computeTotals();normalize();refreshLocks();
   G.startSnap=snap();G.alive=0;hist=[];sel=-1;jobs=[];hintPair=null;parts.length=0;
@@ -1475,7 +1489,7 @@ function onTube(i){
   if(sel===-1){if(G.lk&&G.lk[i]){const n=lockLeft(i);toast('Закрыта. Соберите ещё '+n+' '+plural(n,'пробирку','пробирки','пробирок')+', и она откроется.',2600);return;}if(G.tubes[i].length)setSel(i);return;}
   if(sel===i){setSel(-1);return;}
   if(G.lk&&(G.lk[i]||G.lk[sel])){const n=lockLeft(G.lk[i]?i:sel);toast('Закрыта. Соберите ещё '+n+' '+plural(n,'пробирку','пробирки','пробирок')+', и она откроется.',2600);return;}
-  const amt=canPour(G.tubes,G.caps,sel,i,G.lk);
+  const amt=pourN(sel,i);
   if(!amt){if(G.tubes[i].length)setSel(i);else setSel(-1);return;}
   const from=sel;setSel(-1);
   move(from,i,amt);
@@ -1537,13 +1551,13 @@ function showWin(){
   const best=m.kind==='level'?PR(m.diff).score[m.level]:null;
   const nextLbl=m.kind==='level'?'Следующий уровень':'Новая партия';
   let h='<div class="wcard">';
-  if(S.score)h+='<div class="stars">'+[0,1,2].map(k=>'<div class="st" data-k="'+k+'">'+STAR+'</div>').join('')+'</div>';
-  h+='<div class="wtitle">'+(S.score&&R.stars===3?'Чисто!':'Уровень пройден')+'</div>';
+  if(S.score)h+='<div class="stars'+(R.score>=1000?' gold':'')+'">'+[0,1,2].map(k=>'<div class="st" data-k="'+k+'">'+STAR+'</div>').join('')+'</div>';
+  h+='<div class="wtitle'+(S.score&&R.score>=1000?' gold':'')+'">'+(S.score&&R.score>=1000?'Идеально!':S.score&&R.stars===3?'Чисто!':'Уровень пройден')+'</div>';
   h+='<div class="wsub">'+R.moves+' '+(R.moves%10===1&&R.moves%100!==11?'ход':(R.moves%10>=2&&R.moves%10<=4&&(R.moves%100<12||R.moves%100>14))?'хода':'ходов')+(m.kind==='level'?', '+DIFFS[m.diff][0].toLowerCase():'')+', '+fmtT(R.time)+(R.newTime?' · рекорд':'')+'</div>';
   if(S.score){
     h+='<div class="wscore"><span id="wsNum">0</span><small>очков'+(best!==null&&R.prevBest!==null&&R.score>R.prevBest?', новый рекорд':'')+'</small></div>';
     if(rows.length)h+='<div class="wrows">'+rows.map(r=>'<div><span>'+r[0]+'</span><b>−'+r[1]+'</b></div>').join('')+'</div>';
-    else h+='<div class="wrows"><div><span>Без откатов и подсказок</span></div></div>';
+    else h+='<div class="wrows"><div><span>'+(R.score>=1000?'Ни одной ошибки: 1000 из 1000':'Без откатов и подсказок')+'</span></div></div>';
   }
   h+='<div class="wbtns"><button class="btn ghost" id="wAgain">Ещё раз</button><button class="btn" id="wNext">'+nextLbl+'</button></div></div>';
   openModal(h,'small');
@@ -1565,7 +1579,7 @@ function autoFinish(sol){
     if(tok!==autoTok||!G||G.won){if(tok===autoTok)stop();return;}
     if(jobs.length){setTimeout(step,100);return;}
     if(k>=sol.length){stop();G.deadDirty=true;kick();return;}
-    const [i,j]=sol[k++],amt=canPour(G.tubes,G.caps,i,j,G.lk);
+    const [i,j]=sol[k++],amt=pourN(i,j);
     if(!amt){stop();return;}
     clearHint();setSel(-1);move(i,j,amt);setTimeout(step,120);
   };
@@ -1576,7 +1590,7 @@ function checkDead(){
   const tok=++deadTok;
   setTimeout(()=>{
     if(tok!==deadTok||!G||G.won||G.ignoreDead)return;
-    if(S.autoEnd){const s2=solve(G.tubes,G.caps,CONFIG.DEAD_NODES,G.need);if(tok!==deadTok||G.won)return;if(s2&&s2.length>0&&s2.length<=2&&hist.length>0&&!G.dead){autoFinish(s2);return;}}
+    if(S.autoEnd){const s2=solve(G.tubes,G.caps,CONFIG.DEAD_NODES,G.need);if(tok!==deadTok||G.won)return;if(s2&&s2.length>0&&s2.length<=2&&hist.length>0&&!G.dead&&!(G.meta.p&&G.meta.p.hidden)){autoFinish(s2);return;}}
     if(!S.deadCheck){ // детектор выключен: сообщаем только когда ходов нет вообще
       G.alive=hist.length;
       if(!anyUsefulMove(G.tubes,G.caps,G.need)){G.dead=true;G.deadHidden=false;G.deadMsg='Ходов не осталось';hud();Snd.dead();buzz(150);}
@@ -1685,7 +1699,7 @@ function paneLevels(){
   let h='<div class="seg fill" style="margin-bottom:14px">'+DIFFS.map((d,i)=>'<button data-diff="'+i+'" class="'+(i===S.diff?'on':'')+'">'+d[0]+'</button>').join('')+'</div>';
   h+='<div class="sum"><span><b>'+done+'</b>пройдено</span>'+(S.score?'<span><b>'+stars+'</b>звёзд</span><span><b>'+pts+'</b>очков</span>':'')+'</div>';
   h+='<div class="jump"><input id="jmp" type="number" min="1" placeholder="Номер уровня"><button class="btn" id="jmpGo">Перейти</button></div><div class="grid">';
-  for(let L=1;L<=total;L++){const st=P.stars[L]||0;h+='<button data-lv="'+L+'" class="lv'+(L===cur?' cur':'')+'"><b>'+L+'</b><small>'+(P.done[L]?(S.score&&st?'★'.repeat(st):'✓'):'')+'</small></button>';}
+  for(let L=1;L<=total;L++){const st=P.stars[L]||0;h+='<button data-lv="'+L+'" class="lv'+(L===cur?' cur':'')+(S.score&&P.done[L]&&(P.score[L]||0)>=1000?' perf':'')+'"><b>'+L+'</b><small>'+(P.done[L]?(S.score&&st?((P.score[L]||0)>=1000?'✦✦✦':'★'.repeat(st)):'✓'):'')+'</small></button>';}
   return h+'</div><div class="note">Сложность определяет, насколько уровни тяжёлые и сколько цветов с первого уровня. Прогресс считается отдельно для каждой сложности. Один номер всегда даёт один и тот же уровень.</div>';
 }
 function paneCustom(){
@@ -1711,7 +1725,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 08.12 03:16 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 14.12 04:36 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
