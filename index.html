@@ -258,6 +258,7 @@ html.dark .lv.perf{background:linear-gradient(160deg,#5a4510,#8a6a1c);color:#fff
 <script id="logic" type="text/plain">
 
 var SOLVER_NODES=60000;
+var BAR=null;   // бочка {idx,c}: принимает только цвет c, ничего не отдаёт; цель — наполнить её доверху
 var STEAM=99;   // «пар»: занимает место между цветами, испаряется, когда оказывается сверху
 function evapTop(t){var n=0;while(t.length&&t[t.length-1]===STEAM){t.pop();n++;}return n;}
 var PALETTE=['#e5484d','#f7931e','#f5d547','#a6d854','#2fa66a','#1fc8b4','#5bc0f8','#3b6fe0','#8a5cd6','#d9479e','#f5a8c4','#a0663e','#8c98a6','#8a1f47'];
@@ -279,6 +280,10 @@ function levelSeed(L,off){return L*7919+13+off*100003;}
 
 // Параметры уровня. L — номер, off — смещение сложности. Тип уровня чередуется по кругу из 5.
 function levelParams(L,off){
+  if(L%10===0&&L+off>=8){var E0=L+off;return {kind:8,barrel:E0>=40?12:8,others:E0>=40?4:E0>=20?3:2,cap:4,empties:E0>=60?1:2,colors:0,hidden:false,mixed:false};}
+  return levelParams0(L,off);
+}
+function levelParams0(L,off){
   var E=L+off;
   var c2=Math.min(14,5+Math.floor(E*0.3));          // цветов в обычных уровнях
   var ct=Math.min(8,4+Math.floor(E*0.1));           // цветов в «тесных» уровнях (1 пустая пробирка)
@@ -329,9 +334,11 @@ function applyMod(p,mod,E,ct){
 function canPour(tubes,caps,i,j,lk){
   if(i===j) return 0;
   if(lk&&(lk[i]||lk[j])) return 0;
+  if(BAR&&i===BAR.idx) return 0;
   var a=tubes[i],b=tubes[j];
   if(!a.length||b.length>=caps[j]) return 0;
   var top=a[a.length-1];
+  if(BAR&&j===BAR.idx&&top!==BAR.c) return 0;
   if(b.length&&b[b.length-1]!==top) return 0;
   var run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
   return Math.min(run,caps[j]-b.length);
@@ -353,6 +360,7 @@ function lockFlags(tubes,caps,need,tot){
 }
 function doneCount(tubes,caps,tot){var d=0;for(var i=0;i<tubes.length;i++)if(isDoneTube(tubes[i],caps[i],tot))d++;return d;}
 function isSolved(tubes,caps,tot){
+  if(BAR)return tubes[BAR.idx].length===caps[BAR.idx];
   if(caps){
     tot=tot||colourTotals(tubes);
     for(var k=0;k<tubes.length;k++){var t=tubes[k];if(!t.length)continue;
@@ -388,7 +396,7 @@ function solve(tubes,caps,maxNodes,need){
   var n=tubes.length;
   var ncol=0,sc={};tubes=tubes.map(function(t){var x=t.slice();evapTop(x);return x;});tubes.forEach(function(t){t.forEach(function(c){if(c!==STEAM&&!sc[c]){sc[c]=1;ncol++;}})});
   var tot=colourTotals(tubes),mc=Math.max.apply(null,caps),minTubes=0;for(var cc in tot)minTubes+=Math.ceil(tot[cc]/mc);
-  function heur(s){var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(t[k]!==STEAM&&(k===0||t[k]!==t[k-1]))b++;}return b-minTubes;}
+  function heur(s){if(BAR){var h=0;for(var i2=0;i2<n;i2++){if(i2===BAR.idx)continue;var t2=s[i2],seenX=false;for(var k2=0;k2<t2.length;k2++)if(t2[k2]===BAR.c){h++;seenX=true;}else if(seenX){h++;break;}}return h;}var b=0;for(var i=0;i<n;i++){var t=s[i];for(var k=0;k<t.length;k++)if(t[k]!==STEAM&&(k===0||t[k]!==t[k-1]))b++;}return b-minTubes;}
   function key(s){var p=new Array(n);for(var i=0;i<n;i++)p[i]=s[i].join('.')+'/'+caps[i]+(need?'/'+need[i]:'');p.sort();return p.join('|');}
   var heap=[];
   function push(f,node){heap.push({f:f,node:node});var i=heap.length-1;while(i>0){var p=(i-1)>>1;if(heap[p].f<=heap[i].f)break;var x=heap[p];heap[p]=heap[i];heap[i]=x;i=p;}}
@@ -405,6 +413,7 @@ function solve(tubes,caps,maxNodes,need){
     var s=cur.s,lk=need?lockFlags(s,caps,need,tot):null;
     for(var i=0;i<n;i++){
       var a=s[i];if(!a.length)continue;if(lk&&lk[i])continue;
+      if(BAR&&i===BAR.idx)continue;
       var top=a[a.length-1];var run=1;while(run<a.length&&a[a.length-1-run]===top)run++;
       var uniform=run===a.length;
       var emptyCaps={};
@@ -413,8 +422,9 @@ function solve(tubes,caps,maxNodes,need){
         if(lk&&lk[j])continue;
         var b=s[j];
         if(b.length>=caps[j])continue;
-        if(b.length===0){if((uniform&&caps[j]===caps[i])||emptyCaps[caps[j]])continue;emptyCaps[caps[j]]=1;}
-        else if(b[b.length-1]!==top)continue;
+        if(BAR&&j===BAR.idx&&top!==BAR.c)continue;
+        if(b.length===0&&!(BAR&&j===BAR.idx)){if((uniform&&caps[j]===caps[i])||emptyCaps[caps[j]])continue;emptyCaps[caps[j]]=1;}
+        else if(b.length&&b[b.length-1]!==top)continue;
         var amt=Math.min(run,caps[j]-b.length);
         var ns=s.slice();ns[i]=a.slice(0,a.length-amt);evapTop(ns[i]);ns[j]=b.concat(a.slice(a.length-amt));
         var k=key(ns),g=cur.g+1;
@@ -626,7 +636,32 @@ function makeSteam(p,seed){
   }
   return best||makeLoose(p,seed);
 }
-function makeLevel(p,seed){return p.steam&&!p.locks&&!p.partial&&!p.multi&&p.empties<=2?makeSteam(p,seed):p.locks?makeLocked(p,seed):p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
+// «Бочка»: расслабленный уровень. Огромная приёмная пробирка (последняя) наполняется цветом 0, остальные цвета сортировать не нужно.
+function makeBarrel(p,seed){
+  var B=p.barrel,m=B/p.cap,others=p.others,T=Math.ceil((B+others*p.cap)/p.cap),best=null;
+  var saved=BAR;
+  for(var a=0;a<80;a++){
+    var rnd=mulberry32((Math.imul(seed,2654435761)+a*40503)>>>0);
+    var bag=[];for(var k=0;k<B;k++)bag.push(0);for(var c=1;c<=others;c++)for(var q=0;q<p.cap;q++)bag.push(c);
+    shuffle(bag,rnd);
+    var tubes=[],caps=[];
+    for(var pos=0;pos<bag.length;pos+=p.cap){tubes.push(bag.slice(pos,pos+p.cap));caps.push(p.cap);}
+    for(var e=0;e<p.empties;e++){tubes.push([]);caps.push(p.cap);}
+    tubes.push([]);caps.push(B);
+    BAR={idx:tubes.length-1,c:0};
+    var sol=solve(tubes,caps,SOLVER_NODES);
+    if(sol&&sol.length>=B/2+2){
+      var lay={tubes:tubes,caps:caps},rb=robustScore(lay,seed+a);
+      var r={tubes:tubes,caps:caps,solLen:sol.length,verified:true,bar:{idx:BAR.idx,c:0},rob:rb};
+      if(rb>=0.8){BAR=saved;return r;}
+      if(!best||rb>best.rob)best=r;
+    }
+  }
+  BAR=saved;
+  return best||makeLoose({colors:p.others+1,cap:p.cap,empties:2},seed);
+}
+function makeLevel(p,seed){if(p.barrel)return makeBarrel(p,seed);return makeLevel0(p,seed);}
+function makeLevel0(p,seed){return p.steam&&!p.locks&&!p.partial&&!p.multi&&p.empties<=2?makeSteam(p,seed):p.locks?makeLocked(p,seed):p.partial?makePartial(p,seed):p.empties===1?makeTight(p,seed):makeLoose(p,seed);}
 
 </script>
 
@@ -745,8 +780,8 @@ let vis=[],T=[],jobs=[],LI={s:40,wi:44,wo:54,rows:[]},CW=0,CH=0,DPR=1,OFFX=0,OFF
 let hintPair=null,raf=0,lastT=0,lastTap=0,autoTok=0;
 const newStats=()=>({undo:0,back:0,hint:0,extra:0,restart:0});
 
-function snap(){return JSON.stringify({tubes:G.tubes,caps:G.caps,rev:G.rev,moves:G.moves,extra:G.extra});}
-function restore(str){Object.assign(G,JSON.parse(str));}
+function snap(){return JSON.stringify({tubes:G.tubes,caps:G.caps,rev:G.rev,moves:G.moves,extra:G.extra,bar:G.bar||null});}
+function restore(str){Object.assign(G,JSON.parse(str));BAR=G.bar||null;}
 function persist(){
   if(!G||G.won)SAVE.game=null;
   else SAVE.game={meta:G.meta,state:snap(),start:G.startSnap,hist:hist.slice(-300),stats:G.stats,par:G.par,time:Math.round(G.time||0),need:G.need};
@@ -779,7 +814,7 @@ function genLevel(L,d){const off=DIFFS[d][1];return genAsync(d+':'+L,levelParams
 
 /* ---------- логика партии ---------- */
 function computeTotals(){G.totals={};for(const t of G.tubes)for(const c of t)G.totals[c]=(G.totals[c]||0)+1;}
-function isDoneLogical(i){return isDoneTube(G.tubes[i],G.caps[i],G.totals);}
+function isDoneLogical(i){if(G.bar)return i===G.bar.idx&&G.tubes[i].length===G.caps[i];return isDoneTube(G.tubes[i],G.caps[i],G.totals);}
 function refreshLocks(){G.lk=G.need?lockFlags(G.tubes,G.caps,G.need,G.totals):null;}
 // Сколько слоёв реально переливается: на уровнях со скрытыми цветами — только открытые подряд идущие сверху
 function pourN(i,j){
@@ -797,6 +832,7 @@ function postUnits(i){return G.tubes[i].map((c,k)=>({c,hid:!G.rev[i][k],v:1}));}
 
 function initGame(base,meta){
   G={tubes:base.tubes.map(t=>t.slice()),caps:base.caps.slice(),moves:0,extra:0,meta,won:false,dead:false,stats:newStats(),par:(base.solLen||0)+((meta.p&&meta.p.hidden)?base.tubes.reduce((a,t)=>a+t.reduce((b,c,k)=>b+(k+1<t.length-1&&c===t[k+1]&&c!==STEAM?1:0),0),0):0),intro:RM?9:0,time:0,need:base.need?base.need.slice():null};
+  G.bar=base.bar||null;BAR=G.bar;
   G.rev=G.tubes.map(t=>t.map((_,k)=>!meta.p.hidden||k===t.length-1));
   computeTotals();normalize();refreshLocks();
   G.startSnap=snap();G.alive=0;hist=[];sel=-1;jobs=[];hintPair=null;parts.length=0;
@@ -834,6 +870,7 @@ const TIC={
  full:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5"/><path d="M7 11h10M7 16h10"/></svg>',
  one:'<svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="5" stroke-dasharray="2.5 2.5"/></svg>',
  tall:'<svg viewBox="0 0 24 24"><path d="M12 3v18M7 8l5-5 5 5M7 16l5 5 5-5"/></svg>',
+ barrel:'<svg viewBox="0 0 24 24"><path d="M6 4h12c2 3 2 13 0 16H6C4 17 4 7 6 4zM5.5 9h13M5.5 15h13"/></svg>',
  steam:'<svg viewBox="0 0 24 24"><path d="M8 20c-2-2 2-3 0-5s2-3 0-5M13 20c-2-2 2-3 0-5s2-3 0-5M18 20c-2-2 2-3 0-5s2-3 0-5"/></svg>',
  seed:'<svg viewBox="0 0 24 24"><path d="M9 4 7 20M17 4l-2 16M4 9h17M3 15h17"/></svg>'};
 let tiT=0;
@@ -851,6 +888,7 @@ function hud(){
   if(m.p.partial)ic('full','Без пустых пробирок','Свободных пробирок в начале нет.');
   else if(m.p.empties===1)ic('one','Одна пустая','Только одна свободная пробирка.');
   if(m.p.tall)ic('tall','Высокие пробирки','В пробирку помещается больше слоёв.');
+  if(m.p.barrel)ic('barrel','Бочка','Наполните большую бочку одним цветом. Наливать в неё можно только этот цвет, обратно нельзя. Остальные цвета сортировать не нужно.');
   if(m.p.steam)ic('steam','Пар','Пар занимает место в пробирке вместо цвета и разделяет слои. Как только над ним ничего нет, он испаряется и освобождает объём.');
   if(m.kind==='custom')ic('seed','Зерно '+m.seed,'По этому числу уровень воспроизводится один в один.');
   if(G.dead)tags.length=0,tags.push('<span class="pill bad">Тупик: '+(G.deadMsg==='Ходов не осталось'?'ходов не осталось':'решить уже нельзя')+'</span>');
@@ -911,32 +949,44 @@ function fit(){
 function TUBE_CAP(){return CW>=720?(matchMedia('(pointer:fine)').matches?54:68):CONFIG.MAX_TUBE_PX;}
 function layout(){
   fit();
-  const n=G.tubes.length,maxCap=Math.max(...G.caps);
+  const n=G.tubes.length,bi=G.bar?G.bar.idx:-1;
+  const norm=[];for(let q=0;q<n;q++)if(q!==bi)norm.push(q);
+  const nn=norm.length,maxCap=Math.max(...norm.map(q=>G.caps[q]));
+  const extraRows=bi>=0?1:0;
   const W=Math.min(CW-20,1240),H=CH-14;
-  const gx=Math.max(8,Math.min(22,W/n/5)),gy=22;
+  const gx=Math.max(8,Math.min(22,W/nn/5)),gy=22;
   let best=null;
   for(let r=1;r<=4;r++){
-    const k=Math.ceil(n/r);
+    const k=Math.ceil(nn/r),rt=r+extraRows;
     const sw=((W-(k-1)*gx)/k-10)/1.1;
-    const rowH=(H-(r-1)*gy)/r;
+    const rowH=(H-(rt-1)*gy)/rt;
     const sh=(rowH-12-8)/(maxCap+0.5);
     const s=Math.min(sw,sh,TUBE_CAP());
     if(!best||s>best.s+0.5)best={s,r,k};
   }
   const s=Math.max(14,Math.floor(best.s)),wi=s*1.1,wo=wi+10;
-  const r=best.r,base=Math.floor(n/r),extra=n%r;
+  const r=best.r,rt=r+extraRows,base=Math.floor(nn/r),extra=nn%r;
   const maxH=maxCap*s+12,room=s*.5;
-  const total=r*(maxH+room+8)+(r-1)*gy,top0=Math.max(0,(CH-total)/2);
+  const total=rt*(maxH+room+8)+(rt-1)*gy,top0=Math.max(0,(CH-total)/2);
   LI={s,wi,wo,gx,gy,rows:[]};
-  T=[];let idx=0;
+  T=new Array(n);
+  const mk=(cx,top,ho,cap,ri,o)=>Object.assign({cx,top,ho,cap,lift:0,lt:0,slosh:0,ph:Math.random()*6,wasDone:false,lid:-1,row:ri},o||{});
+  let ro=0;
+  if(bi>=0){
+    const wf=Math.max(1.6,Math.min(3.6,(W-20)/wo)),ho=4*s+12,rowTop=top0;
+    T[bi]=mk(CW/2,rowTop+room+(maxH-ho),ho,G.caps[bi],0,{wf,bar:true});
+    LI.rows.push({x0:CW/2-wo*wf/2-16,x1:CW/2+wo*wf/2+16,y:rowTop+room+maxH});
+    ro=1;
+  }
+  let idx=0;
   for(let ri=0;ri<r;ri++){
     const cnt=base+(ri<extra?1:0);
     const rowW=cnt*wo+(cnt-1)*gx;let x=(CW-rowW)/2;
-    const rowTop=top0+ri*(maxH+room+8+gy);
+    const rowTop=top0+(ri+ro)*(maxH+room+8+gy);
     LI.rows.push({x0:x-16,x1:x+rowW+16,y:rowTop+room+maxH});
     for(let q=0;q<cnt;q++,idx++){
-      const cap=G.caps[idx],ho=cap*s+12;
-      T.push({cx:x+wo/2,top:rowTop+room+(maxH-ho),ho,cap,lift:0,lt:0,slosh:0,ph:Math.random()*6,wasDone:false,lid:-1,row:ri});
+      const ti=norm[idx],cap=G.caps[ti],ho=cap*s+12;
+      T[ti]=mk(x+wo/2,rowTop+room+(maxH-ho),ho,cap,ri+ro);
       x+=wo+gx;
     }
   }
@@ -1075,15 +1125,17 @@ function stepJob(j,dt){
 
 /* ---------- отрисовка ---------- */
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.lineTo(x+w-r,y);ctx.quadraticCurveTo(x+w,y,x+w,y+r);ctx.lineTo(x+w,y+h-r);ctx.quadraticCurveTo(x+w,y+h,x+w-r,y+h);ctx.lineTo(x+r,y+h);ctx.quadraticCurveTo(x,y+h,x,y+h-r);ctx.lineTo(x,y+r);ctx.quadraticCurveTo(x,y,x+r,y);ctx.closePath();}
-function glassPath(w,h){
-  const a=w/2,r=5;
-  ctx.beginPath();ctx.moveTo(-a+r,0);ctx.lineTo(a-r,0);ctx.quadraticCurveTo(a,0,a,r);ctx.lineTo(a,h-a);
-  ctx.arc(0,h-a,a,0,Math.PI);ctx.lineTo(-a,r);ctx.quadraticCurveTo(-a,0,-a+r,0);ctx.closePath();
+function glassPath(w,h,rb){
+  const a=w/2,r=5,b=rb||a;
+  ctx.beginPath();ctx.moveTo(-a+r,0);ctx.lineTo(a-r,0);ctx.quadraticCurveTo(a,0,a,r);ctx.lineTo(a,h-b);
+  if(b===a)ctx.arc(0,h-a,a,0,Math.PI);else{ctx.quadraticCurveTo(a,h,a-b,h);ctx.lineTo(-a+b,h);ctx.quadraticCurveTo(-a,h,-a,h-b);}
+  ctx.lineTo(-a,r);ctx.quadraticCurveTo(-a,0,-a+r,0);ctx.closePath();
 }
-function innerPath(a,y0,y1){ctx.beginPath();ctx.moveTo(-a,y0);ctx.lineTo(a,y0);ctx.lineTo(a,y1-a);ctx.arc(0,y1-a,a,0,Math.PI);ctx.lineTo(-a,y0);ctx.closePath();}
+function innerPath(a,y0,y1,rb){const b=rb||a;ctx.beginPath();ctx.moveTo(-a,y0);ctx.lineTo(a,y0);ctx.lineTo(a,y1-b);if(b===a)ctx.arc(0,y1-a,a,0,Math.PI);else{ctx.quadraticCurveTo(a,y1,a-b,y1);ctx.lineTo(-a+b,y1);ctx.quadraticCurveTo(-a,y1,-a,y1-b);}ctx.lineTo(-a,y0);ctx.closePath();}
 function isVisDone(i){
   const u=vis[i];if(!u||!u.length||!G)return false;
   if(jobs.some(j=>j.i===i||j.j===i))return false;
+  if(G.bar)return i===G.bar.idx&&sumV(u)>=T[i].cap-1e-6;
   const c=u[0].c;
   return u.every(x=>x.c===c&&x.v===1&&!x.hid)&&(u.length===G.totals[c]||(u.length===T[i].cap&&(G.totals[c]-u.length)%T[i].cap===0));
 }
@@ -1169,25 +1221,26 @@ function drawFog(i,wi,cap,s,now,up,dark,alpha){
   ctx.restore();
 }
 function drawTube(i,px,py,phi,now,alpha){
-  const t=T[i],s=LI.s,wi=LI.wi,wo=LI.wo,cap=t.cap,ho=t.ho,units=vis[i]||[],dark=TH.dark;
+  const t=T[i],s=LI.s,wf=t.wf||1,wi=LI.wi*wf,wo=LI.wo*wf,cap=t.cap,ho=t.ho,units=vis[i]||[],dark=TH.dark,rb=t.bar?Math.min(wo/2,s*.9):0;
   ctx.save();ctx.globalAlpha=alpha;
   ctx.translate(px,py);ctx.rotate(phi);
   // стекло: тыльная сторона
-  glassPath(wo,ho);
+  glassPath(wo,ho,rb);
   let g=ctx.createLinearGradient(-wo/2,0,wo/2,0);
   if(dark){g.addColorStop(0,'rgba(255,255,255,.15)');g.addColorStop(.5,'rgba(255,255,255,.04)');g.addColorStop(1,'rgba(255,255,255,.11)');}
   else{g.addColorStop(0,'rgba(255,255,255,.62)');g.addColorStop(.5,'rgba(255,255,255,.2)');g.addColorStop(1,'rgba(255,255,255,.5)');}
   ctx.fillStyle=g;ctx.fill();
   const lockedNow=!!(G&&G.lk&&G.lk[i]),up=t.unfog>0&&t.unfog<1?t.unfog:0;
   if(units.length&&!lockedNow){
-    ctx.save();innerPath(wi/2,6,6+cap*s);ctx.clip();
+    ctx.save();innerPath(wi/2,6,ho-6,rb?rb-5:0);ctx.clip();
     ctx.setTransform(DPR,0,0,DPR,0,0);
-    drawBands(units,px,py,phi,cap,t,now,ho);
+    if(t.bar){const sc=((ho-12)/s)/cap;drawBands(units.map(u=>({c:u.c,hid:u.hid,v:u.v*sc})),px,py,phi,(ho-12)/s,t,now,ho);}
+    else drawBands(units,px,py,phi,cap,t,now,ho);
     ctx.restore();
   }
   if(lockedNow||up)drawFog(i,wi,cap,s,now,up,dark,alpha);
   // стекло: передняя кромка и блики
-  glassPath(wo,ho);
+  glassPath(wo,ho,rb);
   const doneC=isVisDone(i)?units[0].c:-1;
   const selected=(sel===i);
   ctx.save();
@@ -1203,6 +1256,17 @@ function drawTube(i,px,py,phi,now,alpha){
   let hg=ctx.createLinearGradient(0,10,0,ho*.8);hg.addColorStop(0,'rgba(255,255,255,'+(dark?.4:.8)*hk+')');hg.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=hg;rr(-wi/2+3.5,12,hw,ho*.62,hw/2);ctx.fill();
   if(q>.25){ctx.fillStyle='rgba(255,255,255,'+(dark?.1:.32)*hk+')';rr(wi/2-6.5,20,2,ho*.28,1);ctx.fill();}
+  if(t.bar){ // обручи, цель и счётчик
+    ctx.save();ctx.strokeStyle=dark?'rgba(255,255,255,.22)':'rgba(40,60,110,.16)';ctx.lineWidth=2;
+    for(const f of [.3,.66]){ctx.beginPath();ctx.moveTo(-wo/2+4,ho*f);ctx.lineTo(wo/2-4,ho*f);ctx.stroke();}
+    const have=sumV(units),col=G.bar.c;
+    if(have<.01){ctx.globalAlpha=alpha*.2;ctx.fillStyle=PALETTE[col];innerPath(wi/2,6,ho-6,rb?rb-5:0);ctx.fill();ctx.globalAlpha=alpha;}
+    const txt=Math.round(have)+' / '+cap,fs=Math.max(12,s*.46);ctx.font='800 '+fs+'px Manrope,system-ui,sans-serif';
+    const tw=ctx.measureText(txt).width+fs*1.1;
+    ctx.fillStyle=dark?'rgba(20,26,70,.62)':'rgba(255,255,255,.8)';rr(-tw/2,ho*.5-fs*.8,tw,fs*1.6,fs*.8);ctx.fill();
+    ctx.fillStyle=dark?'#eef1ff':'#3a4478';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(txt,0,ho*.5);
+    ctx.restore();
+  }
   // горловина
   ctx.fillStyle='rgba(255,255,255,'+(dark?.22:.7)+')';rr(-wo/2-3,-2,wo+6,6,3);ctx.fill();
   ctx.lineWidth=1;ctx.strokeStyle=dark?'rgba(255,255,255,.4)':'rgba(40,60,110,.2)';ctx.stroke();
@@ -1268,7 +1332,7 @@ function drawSteam(cx,high,low,wi,s,now,t,al){
   ctx.restore();
 }
 function drawBands(units,px,py,phi,cap,t,now,ho){
-  const s=LI.s,wi=LI.wi,c=Math.cos(phi),sn=Math.sin(phi),dark=TH.dark;
+  const s=LI.s,wi=LI.wi*((t&&t.wf)||1),c=Math.cos(phi),sn=Math.sin(phi),dark=TH.dark;
   const upright=Math.abs(phi)<1e-4;
   const Wp=(x,y)=>[px+x*c-y*sn,py+x*sn+y*c];
   const bottomY=py+6+cap*s;
@@ -1323,7 +1387,7 @@ function drawStream(j){
   const s=LI.s,tj=T[j.j];
   if(j.phase!==1||!(j.streamK>0))return;
   const Vt=sumV(vis[j.j]);
-  const Y=tj.top+6+tj.cap*s-Vt*s;
+  const Y=tj.top+6+(tj.ho-12)*(1-Vt/tj.cap);
   const lx=j.lip.x,ly=j.lip.y;
   if(Y<=ly+2)return;
   const wdt=s*.2*j.streamK+1;
@@ -1460,7 +1524,7 @@ function hitTube(x,y){
   const s=LI.s;
   for(let i=0;i<T.length;i++){
     const t=T[i];
-    if(x>=t.cx-LI.wo/2-LI.gx/2&&x<=t.cx+LI.wo/2+LI.gx/2&&y>=t.top-s*.55&&y<=t.top+t.ho+6)return i;
+    const hw=LI.wo*(t.wf||1)/2;if(x>=t.cx-hw-LI.gx/2&&x<=t.cx+hw+LI.gx/2&&y>=t.top-s*.55&&y<=t.top+t.ho+6)return i;
   }
   return -1;
 }
@@ -1633,7 +1697,7 @@ function onAdd(){
   if(G.won)return;
   if(G.extra>=CONFIG.MAX_EXTRA_TUBES){toast('Лимит дополнительных пробирок исчерпан');return;}
   flush();hist.push(snap());
-  G.tubes.push([]);G.caps.push(Math.max(...G.caps));G.rev.push([]);if(G.need)G.need.push(0);G.extra++;G.dead=false;
+  G.tubes.push([]);G.caps.push(Math.max(...G.caps.filter((_,q)=>!G.bar||q!==G.bar.idx)));G.rev.push([]);if(G.need)G.need.push(0);G.extra++;G.dead=false;
   const xc=extraCost();G.stats.extra++;penalty(xc);
   layout();rebuildVis();hud();persist();G.deadDirty=true;kick();
 }
@@ -1725,7 +1789,7 @@ function paneSettings(){
     '<div class="row2 col"><div><div class="t">Фон</div><div class="s">Авто меняет время суток по мере прохождения</div></div><div class="sws"><button class="pill'+(S.theme==='auto'?' d':'')+'" style="height:34px;padding:0 14px;font-size:13px" data-th="auto">Авто</button>'+THEMES.map((t,i)=>'<button class="swatch'+(String(S.theme)===String(i)?' on':'')+'" data-th="'+i+'" title="'+t.name+'" aria-label="'+t.name+'" style="background:linear-gradient(150deg,'+t.c1+','+t.c3+')"></button>').join('')+'</div></div>'+
     '<div class="row2 col"><div><div class="t">Перенос прогресса</div><div class="s">Прогресс хранится в браузере этого устройства. Чтобы перейти на другой телефон, покажите QR и наведите на него камеру там, или скопируйте код и вставьте его там.</div></div><div class="sws"><button class="btn ghost" id="xCopy">Скопировать код</button><button class="btn ghost" id="xQR">Показать QR</button></div><div class="jump" style="width:100%"><input type="text" id="xIn" placeholder="Вставьте код с другого устройства"><button class="btn" id="xGo">Загрузить</button></div></div>'+
     '<div class="row2"><div><div class="t">Сбросить прогресс</div><div class="s">Удалит пройденные уровни и рекорды</div></div><button class="btn red" id="sReset">Сбросить</button></div>'+
-    '<div class="note" style="text-align:center">Версия игры: 14.12 04:36 UTC</div>'+
+    '<div class="note" style="text-align:center">Версия игры: 14.12 04:44 UTC</div>'+
     '<div class="note">Клавиши на компьютере: Z отмена, R заново, H подсказка, N пробирка, M меню. Штрафы и лимиты правятся в блоке CONFIG в начале скрипта, типы уровней в функции levelParams().</div>';
 }
 function menuFill(){
